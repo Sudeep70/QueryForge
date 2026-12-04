@@ -198,3 +198,14 @@ The Docker backend build runs `mvn clean verify`, including the test suite, befo
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+## Free hosted demo
+
+The live app can run as one free Render web service backed by a free Neon PostgreSQL project in Singapore. Render serves both the React app and Spring Boot API from `Dockerfile.hosted`; `render.yaml` defines the service. The local Docker Compose setup above remains the simplest development path.
+
+1. Create a free Neon project in **AWS Asia Pacific 1 (Singapore)**. In Neon's Connect panel choose the **direct** connection string, then note the hostname, database, role, and password. Do not commit the connection string.
+2. Connect this private repository to Render and create a Blueprint from `render.yaml` on the **Free** plan in Singapore.
+3. Supply Render's secret environment values: `SPRING_DATASOURCE_URL=jdbc:postgresql://<neon-host>/<database>?sslmode=require`, `SPRING_DATASOURCE_USERNAME=<role>`, and `SPRING_DATASOURCE_PASSWORD=<password>`. Render's `SERVER_PORT=10000` and `QUERYFORGE_SEED_ON_STARTUP=true` are defined in the Blueprint.
+4. On the first successful start, the hosted service seeds a new empty database in one transaction. Later restarts reuse the data. Open the Render URL and try the six measured challenges.
+
+The public demo executes only fixed queries from the server-side catalog. Free Render services sleep after inactivity and can take about a minute to wake up. Neon and Render have usage limits; do not assume unlimited requests. Timing results vary by hardware, network, and cache state.

@@ -1,8 +1,18 @@
 # QueryForge
 
-**A local-first PostgreSQL performance lab built with Java 21, Spring Boot, PostgreSQL, React, and TypeScript.**
+**An interactive PostgreSQL performance lab:** run a real query, add an index, and see what changed in the execution plan.
 
-QueryForge makes query plans less mysterious. Pick a curated challenge, inspect the SQL and its likely bottleneck, then run the same parameterized query before and after a matching index. It displays PostgreSQL's actual plan tree, row-work estimate, buffer activity, measured samples, and median execution time.
+**[Try the live demo](https://queryforge-2zxo.onrender.com/)** · [Explore the six challenges](#the-six-challenges) · [Run locally](#quick-start-windows-11)
+
+Pick a curated challenge and compare the same parameterized query before and after an index. QueryForge shows PostgreSQL's actual plan tree, rows examined estimate, buffer activity, three measured samples, and median execution time.
+
+### Try it in 30 seconds
+
+1. Open the [live demo](https://queryforge-2zxo.onrender.com/).
+2. Choose **Find one customer's orders** and inspect its table scan and index-assisted plan.
+3. Switch to another challenge to see how a different query shape calls for a different index.
+
+The hosted demo runs on Render and Neon free plans. Render may take about a minute to wake after inactivity. The repository contains the Java 21 / Spring Boot API, React / TypeScript UI, PostgreSQL seed data, Docker Compose setup, and deployment configuration.
 
 > QueryForge is a teaching tool, not a benchmark suite. An index is an option for the planner, not a promise of a speedup. Real measurements vary with data, cache state, hardware, PostgreSQL version, and planner decisions.
 
@@ -75,20 +85,14 @@ The UI is served at `http://localhost:5173`; the API is available at `http://loc
 
 ## Architecture
 
-```text
-Browser (React + TypeScript, Vite build)
-        |
-        | /api/* (same-origin reverse proxy)
-        v
-Nginx  --->  Spring Boot REST API (Java 21)
-                         |
-                         | JdbcTemplate + prepared statement parameters
-                         v
-                    PostgreSQL 17
-                    - schema + deterministic seed
-                    - EXPLAIN ANALYZE JSON
-                    - challenge-specific B-tree indexes
-```
+Both deployments serve the React UI and the Java API from the same origin. The API runs only curated SQL with bound parameters and reads real `EXPLAIN ANALYZE` plans from PostgreSQL.
+
+| Mode | UI and API | Database |
+|---|---|---|
+| [Live demo](https://queryforge-2zxo.onrender.com/) | One Render Docker service: Spring Boot serves the built React app and `/api/*` | Neon PostgreSQL (Singapore); seeded on first start |
+| Local development | Docker Compose: Nginx serves React and proxies `/api/*` to Spring Boot | PostgreSQL 17 container with a persistent volume |
+
+The hosted and local modes use the same six challenges and synthetic seed data.
 
 ### Backend
 
@@ -102,7 +106,7 @@ Nginx  --->  Spring Boot REST API (Java 21)
 ### Frontend
 
 - React 19, TypeScript, Vite, and Lucide icons.
-- Production build is served by Nginx; `/api/` is reverse-proxied to the backend.
+- In Docker Compose, Nginx serves the production build and proxies `/api/` to the backend. On Render, Spring Boot serves the built frontend and API from one container.
 - During Vite development, `/api` is proxied to `http://localhost:8080`.
 - No third-party runtime API or externally hosted font is required.
 
@@ -183,7 +187,7 @@ The Docker backend build runs `mvn clean verify`, including the test suite, befo
 - Do not expose this development stack directly to the public internet. The sample credentials are for local development only.
 - The default Compose ports bind to `127.0.0.1`; change that deliberately only when you understand the network exposure.
 - The benchmark lock is in-process. Do not horizontally scale the API without replacing it with a cross-instance coordination mechanism.
-- A successful comparison intentionally leaves its challenge index in the local database. The next comparison removes all QueryForge-owned indexes before taking its baseline, then leaves only the new challenge's index behind.
+- A successful comparison intentionally leaves its challenge index in the database. The next comparison removes all QueryForge-owned indexes before taking its baseline, then leaves only the new challenge's index behind.
 - The data is synthetic and deterministic. It is designed to make common query-plan concepts visible, not to represent a production workload.
 
 ## Known limitations
@@ -199,9 +203,9 @@ The Docker backend build runs `mvn clean verify`, including the test suite, befo
 
 MIT. See [LICENSE](LICENSE).
 
-## Free hosted demo
+## Deploy your own hosted demo
 
-The live app can run as one free Render web service backed by a free Neon PostgreSQL project in Singapore. Render serves both the React app and Spring Boot API from `Dockerfile.hosted`; `render.yaml` defines the service. The local Docker Compose setup above remains the simplest development path.
+The [live QueryForge demo](https://queryforge-2zxo.onrender.com/) runs as one Render web service backed by Neon PostgreSQL in Singapore. To deploy your own copy, use `Dockerfile.hosted` and the `render.yaml` Blueprint. The local Docker Compose setup above is available for development.
 
 1. Create a free Neon project in **AWS Asia Pacific 1 (Singapore)**. In Neon's Connect panel choose the **direct** connection string, then note the hostname, database, role, and password. Do not commit the connection string.
 2. Connect this private repository to Render and create a Blueprint from `render.yaml` on the **Free** plan in Singapore.

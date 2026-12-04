@@ -14,7 +14,7 @@ Pick a curated challenge and compare the same parameterized query before and aft
 
 The hosted demo runs on Render and Neon free plans. Render may take about a minute to wake after inactivity. The repository contains the Java 21 / Spring Boot API, React / TypeScript UI, PostgreSQL seed data, Docker Compose setup, and deployment configuration.
 
-![Live QueryForge comparison showing a sequential scan and an index-assisted plan](docs/queryforge-demo.jpg)
+![Live QueryForge comparison showing a sequential scan and an index-assisted plan](docs/queryforge-demo.png)
 
 *Live PostgreSQL measurement for the customer orders challenge. Your timings may differ.*
 

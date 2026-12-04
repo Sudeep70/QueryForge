@@ -1,0 +1,200 @@
+# QueryForge
+
+**A local-first PostgreSQL performance lab built with Java 21, Spring Boot, PostgreSQL, React, and TypeScript.**
+
+QueryForge makes query plans less mysterious. Pick a curated challenge, inspect the SQL and its likely bottleneck, then run the same parameterized query before and after a matching index. It displays PostgreSQL's actual plan tree, row-work estimate, buffer activity, measured samples, and median execution time.
+
+> QueryForge is a teaching tool, not a benchmark suite. An index is an option for the planner, not a promise of a speedup. Real measurements vary with data, cache state, hardware, PostgreSQL version, and planner decisions.
+
+## Quick start (Windows 11)
+
+**Only Docker Desktop with Docker Compose v2 is required for the one-command setup.** Maven and Node.js are needed only for native development outside Docker.
+
+1. Install and start [Docker Desktop for Windows](https://docs.docker.com/desktop/setup/install/windows-install/) with the WSL 2 backend enabled.
+2. Open PowerShell in the cloned `QueryForge` directory.
+3. Copy the example environment file and start the stack:
+
+```powershell
+Copy-Item .env.example .env
+
+docker compose up --build -d
+```
+
+4. Check that the services are healthy, then open the app:
+
+```powershell
+docker compose ps
+Start-Process "http://localhost:5173"
+```
+
+The first database initialization inserts **732,000 deterministic rows** across four tables and runs `ANALYZE`. The initial Docker build downloads the public Maven/npm base dependencies; no paid service, API key, credit card, or cloud account is used by the application.
+
+### Useful commands
+
+```powershell
+# Follow service logs
+docker compose logs -f db backend frontend
+
+# Stop the services (keep the database volume)
+docker compose down
+
+# Start again without rebuilding
+docker compose up -d
+
+# Rebuild after source changes
+docker compose up --build -d
+
+# Reset the database and all challenge-created indexes (DELETES the local volume)
+docker compose down -v
+docker compose up --build -d
+```
+
+The UI is served at `http://localhost:5173`; the API is available at `http://localhost:8080/api`; PostgreSQL is bound to `127.0.0.1:5432`. The three host ports can be changed in `.env`. All services are published on loopback only by default.
+
+## What is included
+
+- Six fixed, read-only SQL challenges with bound parameters.
+- Four deterministic synthetic tables (`customers`, `products`, `orders`, `activity_events`) with a combined 732,000 rows.
+- Before/after `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` plans.
+- A server-side allowlist of query text, parameters, table names, and index DDL. The browser submits only a challenge ID.
+- A plan-tree view, scan/index node labels, execution time, planning time, approximate rows examined, rows returned, shared buffer blocks, and three measured timing samples.
+- One unreported warm-up execution and three measured runs per phase; the displayed time is the median.
+- A compact glossary and loading/error states.
+- Meaningful unit tests for challenge-catalog safety, plan parsing, and benchmark sequencing.
+
+### The six challenges
+
+| # | Challenge | Query pattern | Index lesson |
+|---:|---|---|---|
+| 1 | Find one customer's orders | Equality filter + ordering | B-tree on `orders.customer_id` |
+| 2 | Find orders needing review | Selective status filter | B-tree on `orders.status` |
+| 3 | Orders in a short date window | Timestamp range | B-tree on `orders.created_at` |
+| 4 | Recent failed payment events | Equality + range | Composite B-tree on `(event_type, occurred_at DESC)` |
+| 5 | Products in a category and price band | Equality + numeric range | Composite B-tree on `(category_id, price)` |
+| 6 | Case-insensitive email lookup | Expression predicate | Expression index on `LOWER(email)` |
+
+## Architecture
+
+```text
+Browser (React + TypeScript, Vite build)
+        |
+        | /api/* (same-origin reverse proxy)
+        v
+Nginx  --->  Spring Boot REST API (Java 21)
+                         |
+                         | JdbcTemplate + prepared statement parameters
+                         v
+                    PostgreSQL 17
+                    - schema + deterministic seed
+                    - EXPLAIN ANALYZE JSON
+                    - challenge-specific B-tree indexes
+```
+
+### Backend
+
+- Spring Boot 3.5, Java 21, Spring Web, Spring JDBC, Bean Validation, PostgreSQL JDBC.
+- `ChallengeCatalog` is the sole source of allowed queries and index DDL.
+- `JdbcBenchmarkDatabase` binds values through `PreparedStatement`; only catalog-owned SQL and DDL reach it.
+- `QueryMeasurementService` serializes comparison operations within the API process, removes the challenge's index for the baseline, analyzes the target table, measures, creates the index, analyzes again, and remeasures.
+- `PlanAnalysisService` turns PostgreSQL's JSON plan into a small response model and recursively walks child plan nodes.
+- The comparison runs in a database transaction. A successful comparison commits the new index; on an error, PostgreSQL rolls back the transactional DDL.
+
+### Frontend
+
+- React 19, TypeScript, Vite, and Lucide icons.
+- Production build is served by Nginx; `/api/` is reverse-proxied to the backend.
+- During Vite development, `/api` is proxied to `http://localhost:8080`.
+- No third-party runtime API or externally hosted font is required.
+
+## How measurements work
+
+For a selected challenge, the backend performs these steps:
+
+1. Acquire an in-process benchmark lock so two requests handled by this API instance do not drop/create the same index concurrently.
+2. Drop that challenge's index if it exists, then run `ANALYZE` for its table.
+3. Execute one unreported warm-up, followed by three measured `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` executions.
+4. Select the median-duration measured plan. Its plan tree, rows, and buffer metrics are shown alongside all three timing samples.
+5. Create the catalog's corresponding index, run `ANALYZE`, and repeat the warm-up plus three measured executions.
+6. Compare the two median execution times and report whether the indexed sample was faster, slower, or changed only slightly.
+
+The actual SQL is a `SELECT`, and its values are bound using a JDBC prepared statement. `EXPLAIN ANALYZE` executes that SELECT so PostgreSQL can report actual execution measurements. The API never accepts SQL text, table names, parameters, or DDL from a browser request.
+
+### Interpreting the metrics
+
+- **Sequential scan (`Seq Scan`)** — PostgreSQL visits table rows in sequence and checks the filter. That can be efficient when most rows are needed, but costly for a selective lookup on a large table.
+- **Index scan (`Index Scan` / `Index Only Scan`)** — PostgreSQL uses an index to locate matching keys. An ordinary index scan may still fetch table rows; an index-only scan can avoid many heap visits when visibility information permits.
+- **Bitmap scan** — PostgreSQL can collect matching row locations from an index, then visit table pages in a batch. It is still an index-assisted plan.
+- **Execution time** — PostgreSQL's measured execution duration for one `EXPLAIN ANALYZE` run. It is not a prediction and does not include index-build time.
+- **Rows examined** — QueryForge's estimate based on scan-node `Actual Rows` plus rows removed by filter/recheck, adjusted for loops. It sums scan-node work across the plan; it is not an exact count of disk pages or every internal tuple operation.
+- **Rows returned** — The root plan node's actual output rows adjusted for its loop count.
+- **Buffer blocks** — Shared buffer hits and reads reported on the root plan node. A hit was already in PostgreSQL shared buffers; a read needed to be brought into shared buffers.
+- **Planning time** — Time PostgreSQL spent choosing a plan. The primary comparison focuses on execution time.
+
+## API
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `GET` | `/api/health` | Backend and database health |
+| `GET` | `/api/challenges` | List the six curated challenges |
+| `GET` | `/api/challenges/{id}` | Read one challenge |
+| `POST` | `/api/challenges/{id}/compare` | Run its fixed before/after measurement |
+
+There is deliberately no endpoint for arbitrary SQL execution or schema cloning.
+
+## Native development (optional)
+
+If you prefer to run Java and Vite directly on Windows, keep PostgreSQL in Docker:
+
+```powershell
+# From the repository root
+Copy-Item .env.example .env
+docker compose up -d db
+
+# Terminal 1: backend
+Set-Location backend
+mvn test
+mvn spring-boot:run
+
+# Terminal 2: frontend (from the repository root)
+Set-Location frontend
+npm install
+npm run dev
+```
+
+Open `http://localhost:5173`. The Vite proxy forwards API requests to the Spring Boot process on port 8080. The default local database connection matches the Compose defaults in `application.properties`; update `.env` and the corresponding environment variables if you change credentials or ports.
+
+### Tests and production build
+
+```powershell
+# Backend unit tests
+Set-Location backend
+mvn test
+
+# Frontend type check and production bundle
+Set-Location ../frontend
+npm install
+npm run build
+```
+
+The Docker backend build runs `mvn clean verify`, including the test suite, before assembling the runtime image.
+
+## Safety and operational notes
+
+- Do not expose this development stack directly to the public internet. The sample credentials are for local development only.
+- The default Compose ports bind to `127.0.0.1`; change that deliberately only when you understand the network exposure.
+- The benchmark lock is in-process. Do not horizontally scale the API without replacing it with a cross-instance coordination mechanism.
+- A successful comparison intentionally leaves its challenge index in the local database. Re-running that same challenge drops and recreates its index as part of the experiment.
+- The data is synthetic and deterministic. It is designed to make common query-plan concepts visible, not to represent a production workload.
+
+## Known limitations
+
+- PostgreSQL's planner may decide a sequential scan is cheaper even after an index is created. This is expected behavior, not a failed benchmark.
+- Three runs and one warm-up are enough for an interactive lesson, not a statistically rigorous performance study. Cache warmness, concurrent machine activity, PostgreSQL configuration, and data distribution can change results.
+- Index creation time and storage overhead are not included in the execution-time comparison.
+- `Rows examined` is an explanatory approximation derived from scan nodes. Different plan shapes, parallel workers, loops, and bitmap operations can make it differ from a literal row-read count.
+- The plan tree and row/buffer summaries come from the median-duration sample; timing samples are all shown.
+- The first seed runs only when the PostgreSQL data volume is empty. Use `docker compose down -v` to reset it and re-seed.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

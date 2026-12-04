@@ -1,0 +1,341 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
+import {
+  Activity,
+  ArrowDownRight,
+  ArrowRight,
+  ArrowUpRight,
+  BookOpen,
+  ChevronRight,
+  Clock3,
+  Code2,
+  Database,
+  Gauge,
+  GitBranch,
+  Layers3,
+  LoaderCircle,
+  Play,
+  RefreshCw,
+  ScanSearch,
+  ShieldCheck,
+  Sparkles,
+  TerminalSquare,
+  XCircle,
+  Zap,
+} from 'lucide-react'
+import { compareChallenge, getChallenges } from './api'
+import type { ComparisonResult, PlanNode, PlanSnapshot, QueryChallenge } from './types'
+
+function App() {
+  const [challenges, setChallenges] = useState<QueryChallenge[]>([])
+  const [selectedId, setSelectedId] = useState('')
+  const [comparison, setComparison] = useState<ComparisonResult | null>(null)
+  const [loadingChallenges, setLoadingChallenges] = useState(true)
+  const [running, setRunning] = useState(false)
+  const [pageError, setPageError] = useState('')
+  const [runError, setRunError] = useState('')
+  const requestSequence = useRef(0)
+
+  const runChallenge = useCallback(async (id: string) => {
+    const requestId = ++requestSequence.current
+    setRunning(true)
+    setRunError('')
+    setComparison(null)
+    try {
+      const result = await compareChallenge(id)
+      if (requestId === requestSequence.current) setComparison(result)
+    } catch (error) {
+      if (requestId === requestSequence.current) {
+        setRunError(error instanceof Error ? error.message : 'The benchmark failed. Please retry.')
+      }
+    } finally {
+      if (requestId === requestSequence.current) setRunning(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    getChallenges()
+      .then((items) => {
+        if (!active) return
+        setChallenges(items)
+        setLoadingChallenges(false)
+        if (items.length > 0) {
+          setSelectedId(items[0].id)
+          void runChallenge(items[0].id)
+        }
+      })
+      .catch((error: unknown) => {
+        if (!active) return
+        setPageError(error instanceof Error ? error.message : 'Could not load the challenge library.')
+        setLoadingChallenges(false)
+      })
+    return () => {
+      active = false
+      requestSequence.current += 1
+    }
+  }, [runChallenge])
+
+  const selected = useMemo(
+    () => challenges.find((challenge) => challenge.id === selectedId),
+    [challenges, selectedId],
+  )
+
+  const selectChallenge = (challenge: QueryChallenge) => {
+    setSelectedId(challenge.id)
+    void runChallenge(challenge.id)
+  }
+
+  const readyCount = challenges.length
+
+  return (
+    <div className="app-shell">
+      <header className="topbar">
+        <a className="brand" href="#top" aria-label="QueryForge home">
+          <span className="brand-mark"><Database size={19} strokeWidth={2.3} /></span>
+          <span>query<span className="brand-accent">forge</span></span>
+          <span className="brand-version">LAB / 01</span>
+        </a>
+        <div className="topbar-right">
+          <span className="local-pill"><span className="status-dot" /> LOCAL ENVIRONMENT</span>
+          <a className="github-link" href="https://github.com/Sudeep70/QueryForge" target="_blank" rel="noreferrer">
+            <Code2 size={15} /> Source
+          </a>
+        </div>
+      </header>
+
+      <main id="top" className="page-wrap">
+        <section className="hero">
+          <div className="hero-copy">
+            <div className="eyebrow"><Sparkles size={13} /> POSTGRESQL PERFORMANCE PLAYGROUND</div>
+            <h1>Make slow SQL<br /><span>make sense.</span></h1>
+            <p className="hero-lede">See what PostgreSQL is really doing, add the right index, then compare the measured result. No guesswork. No magic speedup promises.</p>
+            <div className="hero-actions">
+              <a href="#challenges" className="primary-link">Explore challenges <ArrowRight size={16} /></a>
+              <span className="hero-note"><ShieldCheck size={14} /> Curated, read-only demo queries</span>
+            </div>
+          </div>
+          <div className="hero-art" aria-label="Query plan illustration" role="img">
+            <div className="art-orbit orbit-one" />
+            <div className="art-orbit orbit-two" />
+            <div className="art-core"><Database size={39} /></div>
+            <div className="art-node node-top"><span className="node-dot lime" /> Seq Scan</div>
+            <div className="art-node node-left"><span className="node-dot orange" /> 300K rows</div>
+            <div className="art-node node-right"><span className="node-dot blue" /> B-tree index</div>
+            <div className="art-node node-bottom"><span className="node-dot lime" /> Index Scan</div>
+            <div className="art-connector connector-a" />
+            <div className="art-connector connector-b" />
+          </div>
+          <div className="hero-stats">
+            <div><strong>{readyCount || '06'}</strong><span>CURATED CHALLENGES</span></div>
+            <div><strong>732K</strong><span>SEEDED ROWS</span></div>
+            <div><strong>3×</strong><span>MEDIAN SAMPLES / PHASE</span></div>
+            <div><strong>₹0</strong><span>LOCAL DEVELOPMENT COST</span></div>
+          </div>
+        </section>
+
+        <section className="workspace" id="challenges">
+          <aside className="challenge-rail">
+            <div className="section-kicker">THE LAB <span>{readyCount ? `${readyCount} MODULES` : 'LOADING'}</span></div>
+            <h2>Choose a challenge</h2>
+            <p className="rail-description">Each lab explores one query pattern and the index that fits it.</p>
+            {loadingChallenges ? (
+              <div className="rail-loading"><LoaderCircle className="spin" size={18} /> Loading challenge library…</div>
+            ) : pageError ? (
+              <div className="error-card"><XCircle size={18} /><p>{pageError}</p><button onClick={() => window.location.reload()}>Retry connection</button></div>
+            ) : (
+              <nav className="challenge-list" aria-label="Query challenges">
+                {challenges.map((challenge) => (
+                  <button
+                    className={`challenge-item ${selectedId === challenge.id ? 'active' : ''}`}
+                    key={challenge.id}
+                    onClick={() => selectChallenge(challenge)}
+                    aria-current={selectedId === challenge.id ? 'step' : undefined}
+                  >
+                    <span className="challenge-number">{String(challenge.order).padStart(2, '0')}</span>
+                    <span className="challenge-item-copy">
+                      <strong>{challenge.title}</strong>
+                      <small>{challenge.category} <i /> {challenge.difficulty}</small>
+                    </span>
+                    <ChevronRight className="challenge-chevron" size={16} />
+                  </button>
+                ))}
+              </nav>
+            )}
+            <div className="rail-footnote"><ShieldCheck size={15} /> Every query is fixed in the server-side catalog. Arbitrary SQL is disabled.</div>
+          </aside>
+
+          <div className="challenge-detail">
+            {selected ? (
+              <>
+                <div className="detail-heading">
+                  <div>
+                    <div className="section-kicker">CHALLENGE {String(selected.order).padStart(2, '0')} <span className="kicker-separator">/</span> {selected.category.toUpperCase()}</div>
+                    <h2>{selected.title}</h2>
+                    <p>{selected.summary}</p>
+                  </div>
+                  <span className={`difficulty difficulty-${selected.difficulty.toLowerCase()}`}>{selected.difficulty}</span>
+                </div>
+
+                <div className="learning-callout">
+                  <span className="callout-icon"><BookOpen size={17} /></span>
+                  <div><strong>What you'll learn</strong><p>{selected.learningObjective}</p></div>
+                </div>
+
+                <div className="sql-card">
+                  <div className="card-topline">
+                    <div className="card-title"><TerminalSquare size={16} /><strong>THE QUERY</strong></div>
+                    <span className="sql-language">SQL · PARAMETERIZED</span>
+                  </div>
+                  <pre className="sql-code"><code>{selected.querySql}</code></pre>
+                  <div className="query-parameters">
+                    <span>BOUND PARAMETERS</span>
+                    {selected.parameters.map((parameter, index) => (
+                      <code key={`${selected.id}-parameter-${index}`}>{formatParameter(parameter)}</code>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="why-grid">
+                  <article className="explain-card slow-card">
+                    <div className="explain-label"><span className="explain-icon slow-icon"><ScanSearch size={15} /></span> WHY IT CAN BE SLOW</div>
+                    <p>{selected.whySlow}</p>
+                  </article>
+                  <article className="explain-card index-card">
+                    <div className="explain-label"><span className="explain-icon index-icon"><GitBranch size={15} /></span> THE INDEX STRATEGY</div>
+                    <p>{selected.indexExplanation}</p>
+                    <code className="index-definition">{selected.createIndexSql}</code>
+                  </article>
+                </div>
+
+                <div className="results-heading">
+                  <div><div className="section-kicker">LIVE EXPLAIN ANALYZE <span className="kicker-separator">/</span> LOCAL POSTGRES</div><h3>Before &amp; after</h3></div>
+                  <button className="run-button" onClick={() => runChallenge(selected.id)} disabled={running || loadingChallenges}>
+                    {running ? <LoaderCircle className="spin" size={16} /> : comparison ? <RefreshCw size={15} /> : <Play size={15} />}
+                    {running ? 'Measuring…' : comparison ? 'Run again' : 'Run comparison'}
+                  </button>
+                </div>
+
+                {runError && (
+                  <div className="run-error"><XCircle size={17} /><div><strong>Benchmark unavailable</strong><p>{runError}</p></div><button onClick={() => runChallenge(selected.id)}>Retry</button></div>
+                )}
+
+                {running && !comparison && <ComparisonSkeleton />}
+                {comparison && comparison.challenge.id === selected.id && (
+                  <>
+                    <div className="comparison-grid">
+                      <PlanCard label="WITHOUT INDEX" accent="before" plan={comparison.before} />
+                      <PlanCard label="WITH INDEX" accent="after" plan={comparison.after} />
+                    </div>
+                    <div className="result-strip">
+                      <div className="result-symbol"><Zap size={19} /></div>
+                      <div className="result-copy"><strong>{comparison.interpretation}</strong><span>Median of {comparison.measuredRunsPerPhase} measured runs per phase, after one warm-up run. The index remains in your local database.</span></div>
+                      <div className={`result-delta ${comparison.changePercent > 2 ? 'positive' : comparison.changePercent < -2 ? 'negative' : ''}`}>
+                        {comparison.changePercent > 2 ? <ArrowDownRight size={17} /> : comparison.changePercent < -2 ? <ArrowUpRight size={17} /> : <Activity size={17} />}
+                        <strong>{comparison.changePercent > 0 ? '+' : ''}{comparison.changePercent.toFixed(1)}%</strong>
+                        <span>{comparison.changePercent > 2 ? 'FASTER' : comparison.changePercent < -2 ? 'SLOWER' : 'CHANGE'}</span>
+                      </div>
+                    </div>
+                    <div className="measurement-note"><Clock3 size={14} /> Timings are real local measurements, not benchmark constants. Cache state, hardware, PostgreSQL version, and planner choices can change the outcome.</div>
+                  </>
+                )}
+
+                {!running && !comparison && !runError && (
+                  <div className="empty-result"><Gauge size={22} /><div><strong>Ready to inspect the plan?</strong><span>Run the benchmark to see PostgreSQL's measured execution plan before and after the index.</span></div><button onClick={() => runChallenge(selected.id)}>Run comparison <ArrowRight size={15} /></button></div>
+                )}
+
+                <section className="glossary-section">
+                  <div className="glossary-heading"><div className="section-kicker">THE QUICK GLOSSARY</div><span>FOUR TERMS TO KNOW</span></div>
+                  <div className="glossary-grid">
+                    <GlossaryTerm icon={<Layers3 size={16} />} title="Sequential scan" description="Reads table rows one by one. Good for small tables or when most rows are needed; expensive for a tiny lookup in a huge table." />
+                    <GlossaryTerm icon={<GitBranch size={16} />} title="Index scan" description="Uses an index to find matching row locations, then fetches those rows. Like using a book's index instead of reading every page." />
+                    <GlossaryTerm icon={<Clock3 size={16} />} title="Execution time" description="How long PostgreSQL spent executing the statement in this run. It is measured, not predicted, and varies with cache and hardware." />
+                    <GlossaryTerm icon={<ScanSearch size={16} />} title="Rows examined" description="An estimate from scan-node output plus rows filtered out. It helps explain work done, but is not a count of every internal page operation." />
+                  </div>
+                </section>
+              </>
+            ) : !loadingChallenges && !pageError ? (
+              <div className="empty-state">No challenges are available yet.</div>
+            ) : (
+              <DetailSkeleton />
+            )}
+          </div>
+        </section>
+
+        <footer className="footer">
+          <span><Database size={14} /> QUERYFORGE <i /> JAVA 21 / POSTGRESQL / REACT</span>
+          <span>BUILT FOR LEARNING QUERY PLANS, NOT PROMISING MAGIC.</span>
+        </footer>
+      </main>
+    </div>
+  )
+}
+
+function PlanCard({ label, accent, plan }: { label: string; accent: 'before' | 'after'; plan: PlanSnapshot }) {
+  const usesIndex = plan.indexNames.length > 0 || plan.scanTypes.some((type) => type.includes('Index'))
+  return (
+    <article className={`plan-card plan-${accent}`}>
+      <div className="plan-card-top"><span className={`phase-dot ${accent}`} />{label}<span className={`plan-pill ${usesIndex ? 'pill-index' : 'pill-seq'}`}>{usesIndex ? 'INDEX PATH' : 'TABLE SCAN'}</span></div>
+      <div className="plan-time"><strong>{formatMs(plan.executionTimeMs)}</strong><span>EXECUTION TIME</span></div>
+      <div className="plan-metrics">
+        <div><strong>{formatInteger(plan.rowsExamined)}</strong><span>ROWS EXAMINED</span></div>
+        <div><strong>{formatInteger(plan.rowsReturned)}</strong><span>ROWS RETURNED</span></div>
+        <div><strong>{formatInteger(plan.sharedHitBlocks + plan.sharedReadBlocks)}</strong><span>BUFFER BLOCKS</span></div>
+      </div>
+      <div className="plan-tree-head"><span>EXECUTION PLAN</span><span>{plan.rootNodeType}</span></div>
+      <div className="plan-tree"><PlanBranch node={plan.planTree} depth={0} /></div>
+      <div className="plan-meta">
+        <span><b>Scan nodes</b> {plan.scanTypes.length ? plan.scanTypes.join(', ') : 'No scan node reported'}</span>
+        <span><b>Index</b> {plan.indexNames.length ? plan.indexNames.join(', ') : 'None used'}</span>
+      </div>
+      <div className="samples-row"><span>RUN SAMPLES</span>{plan.sampleTimesMs.map((time, index) => <code key={index}>{formatMs(time)}</code>)}</div>
+    </article>
+  )
+}
+
+function PlanBranch({ node, depth }: { node: PlanNode; depth: number }) {
+  const isIndex = node.nodeType.includes('Index')
+  const isSequential = node.nodeType.includes('Seq Scan')
+  return (
+    <div className="plan-branch">
+      <div className={`plan-node ${isIndex ? 'node-index' : isSequential ? 'node-sequential' : ''}`} style={{ marginLeft: depth * 13 }}>
+        <span className="plan-node-icon">{isIndex ? <GitBranch size={13} /> : isSequential ? <ScanSearch size={13} /> : <Layers3 size={13} />}</span>
+        <span className="plan-node-content"><strong>{node.nodeType}</strong><small>{node.indexName ?? node.relationName ?? 'plan operation'}</small></span>
+        <span className="plan-node-time">{formatMs(node.actualTotalTimeMs)}</span>
+      </div>
+      {node.children.map((child, index) => <PlanBranch key={`${child.nodeType}-${index}`} node={child} depth={depth + 1} />)}
+    </div>
+  )
+}
+
+function GlossaryTerm({ icon, title, description }: { icon: ReactNode; title: string; description: string }) {
+  return <article className="glossary-term"><span className="glossary-icon">{icon}</span><div><strong>{title}</strong><p>{description}</p></div></article>
+}
+
+function ComparisonSkeleton() {
+  return (
+    <div className="comparison-grid loading-grid" aria-live="polite" aria-label="Running query comparison">
+      {[0, 1].map((item) => <div className="plan-card skeleton-card" key={item}><div className="skeleton skeleton-label" /><div className="skeleton skeleton-time" /><div className="skeleton skeleton-metrics" /><div className="skeleton skeleton-tree" /><span className="skeleton-caption"><LoaderCircle className="spin" size={14} /> Running EXPLAIN ANALYZE…</span></div>)}
+    </div>
+  )
+}
+
+function DetailSkeleton() {
+  return <div className="detail-skeleton"><div className="skeleton skeleton-title" /><div className="skeleton skeleton-copy" /><div className="skeleton skeleton-panel" /></div>
+}
+
+function formatMs(value: number) {
+  if (!Number.isFinite(value)) return '—'
+  return `${value < 0.01 ? value.toFixed(3) : value.toFixed(2)} ms`
+}
+
+function formatInteger(value: number) {
+  return new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(value)
+}
+
+function formatParameter(value: unknown) {
+  if (typeof value === 'string' && value.includes('T')) return value.replace('T', ' ')
+  return String(value)
+}
+
+export default App

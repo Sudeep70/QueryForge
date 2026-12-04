@@ -110,8 +110,8 @@ Nginx  --->  Spring Boot REST API (Java 21)
 
 For a selected challenge, the backend performs these steps:
 
-1. Acquire an in-process benchmark lock so two requests handled by this API instance do not drop/create the same index concurrently.
-2. Drop that challenge's index if it exists, then run `ANALYZE` for its table.
+1. Acquire an in-process benchmark lock so two requests handled by this API instance do not drop/create demo indexes concurrently.
+2. Drop all QueryForge-owned challenge indexes, so a previous lab cannot accidentally improve the next challenge's baseline, then run `ANALYZE` for the target table.
 3. Execute one unreported warm-up, followed by three measured `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` executions.
 4. Select the median-duration measured plan. Its plan tree, rows, and buffer metrics are shown alongside all three timing samples.
 5. Create the catalog's corresponding index, run `ANALYZE`, and repeat the warm-up plus three measured executions.
@@ -183,7 +183,7 @@ The Docker backend build runs `mvn clean verify`, including the test suite, befo
 - Do not expose this development stack directly to the public internet. The sample credentials are for local development only.
 - The default Compose ports bind to `127.0.0.1`; change that deliberately only when you understand the network exposure.
 - The benchmark lock is in-process. Do not horizontally scale the API without replacing it with a cross-instance coordination mechanism.
-- A successful comparison intentionally leaves its challenge index in the local database. Re-running that same challenge drops and recreates its index as part of the experiment.
+- A successful comparison intentionally leaves its challenge index in the local database. The next comparison removes all QueryForge-owned indexes before taking its baseline, then leaves only the new challenge's index behind.
 - The data is synthetic and deterministic. It is designed to make common query-plan concepts visible, not to represent a production workload.
 
 ## Known limitations

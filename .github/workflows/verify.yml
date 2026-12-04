@@ -42,8 +42,9 @@ jobs:
           test "$(echo "$ids" | wc -l)" -eq 6
           for id in $ids; do
             echo "Measuring $id"
-            curl -fsS --max-time 120 -X POST "http://127.0.0.1:5173/api/challenges/$id/compare" |
-              jq -e --arg id "$id" '.challenge.id == $id and .before.planTree != null and .after.planTree != null and .measuredRunsPerPhase == 3' >/dev/null
+            result=$(curl -fsS --max-time 120 -X POST "http://127.0.0.1:5173/api/challenges/$id/compare")
+            echo "$result" | jq -c '{id: .challenge.id, beforeMs: .before.executionTimeMs, afterMs: .after.executionTimeMs, beforeScans: .before.scanTypes, afterScans: .after.scanTypes, indexes: .after.indexNames}'
+            echo "$result" | jq -e --arg id "$id" '.challenge.id == $id and .before.planTree != null and .after.planTree != null and .measuredRunsPerPhase == 3' >/dev/null
           done
       - name: Container logs on failure
         if: failure()

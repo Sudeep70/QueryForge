@@ -97,7 +97,7 @@ function App() {
           <span className="brand-version">LAB / 01</span>
         </a>
         <div className="topbar-right">
-          <span className="local-pill"><span className="status-dot" /> LOCAL ENVIRONMENT</span>
+          <span className="local-pill"><span className="status-dot" /> LIVE POSTGRESQL DEMO</span>
           <a className="github-link" href="https://github.com/Sudeep70/QueryForge" target="_blank" rel="noreferrer">
             <Code2 size={15} /> Source
           </a>
@@ -130,7 +130,7 @@ function App() {
             <div><strong>{readyCount || '06'}</strong><span>CURATED CHALLENGES</span></div>
             <div><strong>732K</strong><span>SEEDED ROWS</span></div>
             <div><strong>3×</strong><span>MEDIAN SAMPLES / PHASE</span></div>
-            <div><strong>₹0</strong><span>LOCAL DEVELOPMENT COST</span></div>
+            <div><strong>₹0</strong><span>COST TO TRY</span></div>
           </div>
         </section>
 
@@ -209,7 +209,7 @@ function App() {
                 </div>
 
                 <div className="results-heading">
-                  <div><div className="section-kicker">LIVE EXPLAIN ANALYZE <span className="kicker-separator">/</span> LOCAL POSTGRES</div><h3>Before &amp; after</h3></div>
+                  <div><div className="section-kicker">LIVE EXPLAIN ANALYZE <span className="kicker-separator">/</span> POSTGRESQL</div><h3>Before &amp; after</h3></div>
                   <button className="run-button" onClick={() => runChallenge(selected.id)} disabled={running || loadingChallenges}>
                     {running ? <LoaderCircle className="spin" size={16} /> : comparison ? <RefreshCw size={15} /> : <Play size={15} />}
                     {running ? 'Measuring…' : comparison ? 'Run again' : 'Run comparison'}
@@ -229,14 +229,14 @@ function App() {
                     </div>
                     <div className="result-strip">
                       <div className="result-symbol"><Zap size={19} /></div>
-                      <div className="result-copy"><strong>{comparison.interpretation}</strong><span>Median of {comparison.measuredRunsPerPhase} measured runs per phase, after one warm-up run. The index remains in your local database.</span></div>
+                      <div className="result-copy"><strong>{comparison.interpretation}</strong><span>Median of {comparison.measuredRunsPerPhase} measured runs per phase, after one warm-up run. The index remains in the demo database.</span></div>
                       <div className={`result-delta ${comparison.changePercent > 2 ? 'positive' : comparison.changePercent < -2 ? 'negative' : ''}`}>
                         {comparison.changePercent > 2 ? <ArrowDownRight size={17} /> : comparison.changePercent < -2 ? <ArrowUpRight size={17} /> : <Activity size={17} />}
                         <strong>{comparison.changePercent > 0 ? '+' : ''}{comparison.changePercent.toFixed(1)}%</strong>
                         <span>{comparison.changePercent > 2 ? 'FASTER' : comparison.changePercent < -2 ? 'SLOWER' : 'CHANGE'}</span>
                       </div>
                     </div>
-                    <div className="measurement-note"><Clock3 size={14} /> Timings are real local measurements, not benchmark constants. Cache state, hardware, PostgreSQL version, and planner choices can change the outcome.</div>
+                    <div className="measurement-note"><Clock3 size={14} /> Timings are real PostgreSQL measurements, not benchmark constants. Cache state, hardware, PostgreSQL version, and planner choices can change the outcome.</div>
                   </>
                 )}
 

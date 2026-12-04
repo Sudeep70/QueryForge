@@ -3,6 +3,7 @@ services:
     name: queryforge
     runtime: docker
     plan: free
+    region: singapore
     dockerfilePath: ./Dockerfile.hosted
     dockerContext: .
     healthCheckPath: /api/health

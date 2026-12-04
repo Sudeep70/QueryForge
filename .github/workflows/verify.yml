@@ -47,7 +47,10 @@ jobs:
           done
       - name: Container logs on failure
         if: failure()
-        run: docker compose logs --tail=200
+        run: |
+          docker compose ps -a
+          docker inspect queryforge-web --format '{{json .State.Health}}' || true
+          docker compose logs --tail=200
       - name: Stop app
         if: always()
         run: docker compose down -v

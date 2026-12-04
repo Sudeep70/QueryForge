@@ -46,12 +46,32 @@ jobs:
             echo "$result" | jq -c '{id: .challenge.id, beforeMs: .before.executionTimeMs, afterMs: .after.executionTimeMs, beforeScans: .before.scanTypes, afterScans: .after.scanTypes, indexes: .after.indexNames}'
             echo "$result" | jq -e --arg id "$id" '.challenge.id == $id and .before.planTree != null and .after.planTree != null and .measuredRunsPerPhase == 3' >/dev/null
           done
+      - name: Build and smoke-test hosted image
+        run: |
+          docker build -f Dockerfile.hosted -t queryforge-hosted .
+          docker run -d --name queryforge-hosted --network queryforge_default \
+            -p 127.0.0.1:10000:10000 \
+            -e SERVER_PORT=10000 \
+            -e QUERYFORGE_SEED_ON_STARTUP=true \
+            -e SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/queryforge \
+            -e SPRING_DATASOURCE_USERNAME=queryforge \
+            -e SPRING_DATASOURCE_PASSWORD=queryforge_local_only \
+            queryforge-hosted
+          for attempt in {1..40}; do
+            if curl -fsS http://127.0.0.1:10000/api/health | grep -q 'UP'; then break; fi
+            sleep 3
+          done
+          curl -fsS http://127.0.0.1:10000/ | grep -q 'QueryForge'
+          curl -fsS http://127.0.0.1:10000/api/challenges | jq -e 'length == 6' >/dev/null
       - name: Container logs on failure
         if: failure()
         run: |
+          docker logs queryforge-hosted --tail=100 || true
           docker compose ps -a
           docker inspect queryforge-web --format '{{json .State.Health}}' || true
           docker compose logs --tail=200
       - name: Stop app
         if: always()
-        run: docker compose down -v
+        run: |
+          docker rm -f queryforge-hosted || true
+          docker compose down -v

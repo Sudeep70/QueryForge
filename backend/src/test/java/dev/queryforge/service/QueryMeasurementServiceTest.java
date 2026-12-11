@@ -51,6 +51,19 @@ class QueryMeasurementServiceTest {
 
 
     @Test
+    void returnsBusyWhenPostgresAdvisoryLockIsHeld() {
+        BenchmarkDatabase database = mock(BenchmarkDatabase.class);
+        when(database.tryAcquireBenchmarkLock()).thenReturn(false);
+        QueryMeasurementService service = new QueryMeasurementService(
+                new ChallengeCatalog(), database, mock(PlanAnalysisService.class));
+
+        assertThrows(BenchmarkBusyException.class, () -> service.compare("customer-orders"));
+        verify(database).configureBenchmarkTimeouts();
+        verify(database).tryAcquireBenchmarkLock();
+        verifyNoMoreInteractions(database);
+    }
+
+    @Test
     void unknownChallengeDoesNotTouchTheDatabase() {
         BenchmarkDatabase database = mock(BenchmarkDatabase.class);
         PlanAnalysisService analyzer = mock(PlanAnalysisService.class);

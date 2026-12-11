@@ -33,12 +33,14 @@ jobs:
           npm run build
       - name: Start complete app
         run: docker compose up --build -d --wait
-      - name: Test HTTP and six live comparisons
+      - name: Test HTTP and every catalog challenge
         run: |
           set -euo pipefail
           curl -fsS http://127.0.0.1:5173/ | grep -q 'QueryForge'
           curl -fsS http://127.0.0.1:8080/api/health | grep -q 'UP'
-          ids=$(curl -fsS http://127.0.0.1:5173/api/challenges | jq -r '.[].id')
+          catalog=$(curl -fsS http://127.0.0.1:5173/api/challenges)
+          echo "$catalog" | jq -e 'length > 0 and ([.[].id] as $ids | ["customer-orders", "review-queue", "date-window", "failed-payments", "product-range", "email-lookup"] | all(.[]; . as $id | $ids | index($id) != null))' >/dev/null
+          ids=$(echo "$catalog" | jq -r '.[].id')
           for id in $ids; do
             echo "Measuring $id"
             result=$(curl -fsS --max-time 120 -X POST "http://127.0.0.1:5173/api/challenges/$id/compare")
@@ -61,7 +63,7 @@ jobs:
             sleep 3
           done
           curl -fsS http://127.0.0.1:10000/ | grep -q 'QueryForge'
-          curl -fsS http://127.0.0.1:10000/api/challenges | jq -e 'length >= 6' >/dev/null
+          curl -fsS http://127.0.0.1:10000/api/challenges | jq -e 'length > 0 and ([.[].id] as $ids | ["customer-orders", "review-queue", "date-window", "failed-payments", "product-range", "email-lookup"] | all(.[]; . as $id | $ids | index($id) != null))' >/dev/null
       - name: Container logs on failure
         if: failure()
         run: |

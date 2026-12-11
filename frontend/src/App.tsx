@@ -259,6 +259,7 @@ function App() {
                       </div>
                     </div>
                     <div className="measurement-note"><Clock3 size={14} /> Timings are real PostgreSQL measurements, not benchmark constants. Cache state, hardware, PostgreSQL version, and planner choices can change the outcome.</div>
+                    <div className="report-actions"><button onClick={() => exportComparison(comparison, 'json')}>Export JSON</button><button onClick={() => exportComparison(comparison, 'csv')}>Export CSV</button></div>
                   </>
                 )}
 
@@ -267,6 +268,7 @@ function App() {
                 )}
 
                 {history.length > 0 && <section className="learning-tools"><div className="section-kicker">LOCAL PROGRESS · {history.length} RECENT RUNS</div><p>Recent measurements saved in this browser only.</p><ul>{history.slice(0,5).map((item,index) => <li key={item.id + item.at + index}>{item.title}: {formatMs(item.before)} → {formatMs(item.after)}</li>)}</ul></section>}
+                <section className="learning-tools"><div className="section-kicker">PREDICTION QUIZ · EDUCATIONAL, NOT MEASURED</div><p>Does adding an index guarantee a faster query?</p><button onClick={() => setRunError('Correct: PostgreSQL may choose a sequential scan when many rows match. Indexes also add storage and write costs.')}>No — it depends on selectivity and planner cost</button></section>
                 <section className="glossary-section">
                   <div className="glossary-heading"><div className="section-kicker">THE QUICK GLOSSARY</div><span>FOUR TERMS TO KNOW</span></div>
                   <div className="glossary-grid">
@@ -312,6 +314,7 @@ function PlanCard({ label, accent, plan }: { label: string; accent: 'before' | '
         <span><b>Index</b> {plan.indexNames.length ? plan.indexNames.join(', ') : 'None used'}</span>
       </div>
       <div className="samples-row"><span>RUN SAMPLES</span>{plan.sampleTimesMs.map((time, index) => <code key={index}>{formatMs(time)}</code>)}</div>
+      <div className="sample-chart" role="img" aria-label="Measured execution time samples">{plan.sampleTimesMs.map((time,index) => <div key={index} title={'Sample ' + (index + 1) + ': ' + formatMs(time)} style={{height: Math.max(4, time / Math.max(...plan.sampleTimesMs, 0.001) * 42) + 'px'}} />)}</div>
     </article>
   )
 }
@@ -346,6 +349,20 @@ function ComparisonSkeleton() {
 
 function DetailSkeleton() {
   return <div className="detail-skeleton"><div className="skeleton skeleton-title" /><div className="skeleton skeleton-copy" /><div className="skeleton skeleton-panel" /></div>
+}
+
+function exportComparison(result: ComparisonResult, format: 'json' | 'csv') {
+  const body = format === 'json' ? JSON.stringify(result, null, 2) : [
+    'challenge,before_ms,after_ms,change_percent,speedup_ratio,index_build_ms,index_size_bytes',
+    [result.challenge.id,result.before.executionTimeMs,result.after.executionTimeMs,result.changePercent,result.speedupRatio,result.indexBuildTimeMs,result.indexSizeBytes].join(','),
+  ].join('\n')
+  const blob = new Blob([body], {type: format === 'json' ? 'application/json' : 'text/csv'})
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = 'queryforge-' + result.challenge.id + '.' + format
+  anchor.click()
+  URL.revokeObjectURL(url)
 }
 
 function formatMs(value: number) {

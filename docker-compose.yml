@@ -21,6 +21,7 @@ services:
   backend:
     build:
       context: ./backend
+      network: host
     container_name: queryforge-api
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-queryforge}

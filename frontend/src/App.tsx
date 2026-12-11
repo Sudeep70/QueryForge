@@ -34,6 +34,8 @@ function App() {
   const [running, setRunning] = useState(false)
   const [pageError, setPageError] = useState('')
   const [runError, setRunError] = useState('')
+  const [history, setHistory] = useState<Array<{id:string; title:string; before:number; after:number; at:string}>>([])
+  const [historyReady, setHistoryReady] = useState(false)
   const requestSequence = useRef(0)
   const requestInFlight = useRef(false)
 
@@ -46,7 +48,10 @@ function App() {
     setComparison(null)
     try {
       const result = await compareChallenge(id)
-      if (requestId === requestSequence.current) setComparison(result)
+      if (requestId === requestSequence.current) {
+        setComparison(result)
+        setHistory((items) => [{ id: result.challenge.id, title: result.challenge.title, before: result.before.executionTimeMs, after: result.after.executionTimeMs, at: new Date().toISOString() }, ...items].slice(0, 20))
+      }
     } catch (error) {
       if (requestId === requestSequence.current) {
         setRunError(error instanceof Error ? error.message : 'The benchmark failed. Please retry.')
@@ -56,6 +61,18 @@ function App() {
       setRunning(false)
     }
   }, [])
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('queryforge-history')
+      if (saved) setHistory(JSON.parse(saved) as typeof history)
+    } catch { /* Ignore malformed browser history. */ }
+    setHistoryReady(true)
+  }, [])
+
+  useEffect(() => {
+    if (historyReady) localStorage.setItem('queryforge-history', JSON.stringify(history))
+  }, [history, historyReady])
 
   useEffect(() => {
     let active = true
@@ -249,6 +266,7 @@ function App() {
                   <div className="empty-result"><Gauge size={22} /><div><strong>Ready to inspect the plan?</strong><span>Run the benchmark to see PostgreSQL's measured execution plan before and after the index.</span></div><button onClick={() => runChallenge(selected.id)}>Run comparison <ArrowRight size={15} /></button></div>
                 )}
 
+                {history.length > 0 && <section className="learning-tools"><div className="section-kicker">LOCAL PROGRESS · {history.length} RECENT RUNS</div><p>Recent measurements saved in this browser only.</p><ul>{history.slice(0,5).map((item,index) => <li key={item.id + item.at + index}>{item.title}: {formatMs(item.before)} → {formatMs(item.after)}</li>)}</ul></section>}
                 <section className="glossary-section">
                   <div className="glossary-heading"><div className="section-kicker">THE QUICK GLOSSARY</div><span>FOUR TERMS TO KNOW</span></div>
                   <div className="glossary-grid">
@@ -302,14 +320,15 @@ function PlanBranch({ node, depth }: { node: PlanNode; depth: number }) {
   const isIndex = node.nodeType.includes('Index')
   const isSequential = node.nodeType.includes('Seq Scan')
   return (
-    <div className="plan-branch">
-      <div className={`plan-node ${isIndex ? 'node-index' : isSequential ? 'node-sequential' : ''}`} style={{ marginLeft: depth * 13 }}>
+    <details className="plan-branch" open={depth === 0}>
+      <summary className={`plan-node ${isIndex ? 'node-index' : isSequential ? 'node-sequential' : ''}`} style={{ marginLeft: depth * 13 }}>
         <span className="plan-node-icon">{isIndex ? <GitBranch size={13} /> : isSequential ? <ScanSearch size={13} /> : <Layers3 size={13} />}</span>
         <span className="plan-node-content"><strong>{node.nodeType}</strong><small>{node.indexName ?? node.relationName ?? 'plan operation'}</small></span>
         <span className="plan-node-time">{formatMs(node.actualTotalTimeMs)}</span>
-      </div>
+      </summary>
+      <small className="plan-node-estimate">Estimated rows: {formatInteger(node.estimatedRows)} · Actual rows per loop: {formatInteger(node.actualRows)} · Filtered: {formatInteger(node.rowsRemovedByFilter)}</small>
       {node.children.map((child, index) => <PlanBranch key={`${child.nodeType}-${index}`} node={child} depth={depth + 1} />)}
-    </div>
+    </details>
   )
 }
 
@@ -338,6 +357,12 @@ function formatBytes(value: number) {
   if (value < 1024) return `${value} B`
   if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`
   return `${(value / (1024 * 1024)).toFixed(2)} MB`
+}
+
+function formatBytes(value: number) {
+  if (value < 1024) return value + ' B'
+  if (value < 1048576) return (value / 1024).toFixed(1) + ' KB'
+  return (value / 1048576).toFixed(2) + ' MB'
 }
 
 function formatInteger(value: number) {

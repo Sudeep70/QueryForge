@@ -35,8 +35,11 @@ function App() {
   const [pageError, setPageError] = useState('')
   const [runError, setRunError] = useState('')
   const requestSequence = useRef(0)
+  const requestInFlight = useRef(false)
 
   const runChallenge = useCallback(async (id: string) => {
+    if (requestInFlight.current) return
+    requestInFlight.current = true
     const requestId = ++requestSequence.current
     setRunning(true)
     setRunError('')
@@ -49,7 +52,10 @@ function App() {
         setRunError(error instanceof Error ? error.message : 'The benchmark failed. Please retry.')
       }
     } finally {
-      if (requestId === requestSequence.current) setRunning(false)
+      if (requestId === requestSequence.current) {
+        requestInFlight.current = false
+        setRunning(false)
+      }
     }
   }, [])
 
@@ -62,7 +68,6 @@ function App() {
         setLoadingChallenges(false)
         if (items.length > 0) {
           setSelectedId(items[0].id)
-          void runChallenge(items[0].id)
         }
       })
       .catch((error: unknown) => {
@@ -74,7 +79,7 @@ function App() {
       active = false
       requestSequence.current += 1
     }
-  }, [runChallenge])
+  }, [])
 
   const selected = useMemo(
     () => challenges.find((challenge) => challenge.id === selectedId),
@@ -83,7 +88,8 @@ function App() {
 
   const selectChallenge = (challenge: QueryChallenge) => {
     setSelectedId(challenge.id)
-    void runChallenge(challenge.id)
+    setComparison(null)
+    setRunError('')
   }
 
   const readyCount = challenges.length

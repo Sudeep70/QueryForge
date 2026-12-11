@@ -9,7 +9,7 @@ RUN npm run build
 FROM maven:3.9.9-eclipse-temurin-21 AS api-build
 WORKDIR /workspace
 COPY backend/pom.xml ./
-RUN mvn -B -q -DskipTests dependency:go-offline
+RUN mvn -B -U -q -DskipTests dependency:go-offline
 COPY backend/src ./src
 COPY database/init/001-schema-and-seed.sql ./src/main/resources/demo/001-schema-and-seed.sql
 COPY --from=web-build /web/dist ./src/main/resources/static

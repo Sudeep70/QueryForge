@@ -74,6 +74,28 @@ class PlanAnalysisServiceTest {
     }
 
     @Test
+    void zeroLoopNodesContributeNoRowsToAccounting() {
+        String plan = """
+                [{
+                  "Planning Time": 0.1,
+                  "Execution Time": 0.2,
+                  "Plan": {
+                    "Node Type": "Seq Scan",
+                    "Relation Name": "orders",
+                    "Actual Rows": 99,
+                    "Actual Loops": 0,
+                    "Plan Rows": 120
+                  }
+                }]
+                """;
+
+        PlanSnapshot result = analyzer.analyze(plan);
+
+        assertEquals(0, result.rowsExamined());
+        assertEquals(0, result.rowsReturned());
+    }
+
+    @Test
     void rejectsJsonWithoutAPlanNode() {
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
                 () -> analyzer.analyze("[{\"Execution Time\": 1.0}]"));

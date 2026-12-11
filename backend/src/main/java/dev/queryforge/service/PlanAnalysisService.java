@@ -108,7 +108,7 @@ public class PlanAnalysisService {
     }
 
     private long scaled(double value, double loops) {
-        return Math.round(value * Math.max(loops, 1));
+        return loops <= 0 ? 0 : Math.round(value * loops);
     }
 
     private String nullableText(String text) {

@@ -33,6 +33,13 @@ jobs:
           npm run build
       - name: Start complete app
         run: docker compose up --build -d --wait
+      - name: Playwright browser verification
+        working-directory: frontend
+        env:
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:5173
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:browser
       - name: Test HTTP and every catalog challenge
         run: |
           set -euo pipefail

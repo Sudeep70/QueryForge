@@ -19,7 +19,7 @@ public class QueryMeasurementService {
     private final ChallengeCatalog catalog;
     private final BenchmarkDatabase database;
     private final PlanAnalysisService planAnalysisService;
-    private final ReentrantLock benchmarkLock = new ReentrantLock();
+    private final java.util.concurrent.Semaphore admission = new java.util.concurrent.Semaphore(1);
 
     public QueryMeasurementService(ChallengeCatalog catalog,
                                    BenchmarkDatabase database,
@@ -30,29 +30,33 @@ public class QueryMeasurementService {
     }
 
     /**
-     * Only SQL and index DDL from ChallengeCatalog can reach this benchmark path.
-     * The lock prevents two visitors from dropping/creating indexes simultaneously.
+     * Only catalog-owned SQL reaches this path. Admission never waits for a worker
+     * thread, and the transaction-scoped PostgreSQL lock coordinates API instances.
      */
-    @Transactional
+    @Transactional(timeout = 45)
     public ComparisonResult compare(String challengeId) {
         QueryChallenge challenge = catalog.getRequired(challengeId);
-        benchmarkLock.lock();
-        boolean unlockAfterTransaction = false;
+        if (!admission.tryAcquire()) {
+            throw new BenchmarkBusyException();
+        }
+
+        boolean releaseAfterTransaction = false;
         try {
-            // Keep the lock through commit/rollback; otherwise a second request could
-            // enter after this method returns but before Spring completes the transaction.
             if (TransactionSynchronizationManager.isSynchronizationActive()) {
                 TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                     @Override
                     public void afterCompletion(int status) {
-                        benchmarkLock.unlock();
+                        admission.release();
                     }
                 });
-                unlockAfterTransaction = true;
+                releaseAfterTransaction = true;
             }
 
-            // Other challenges may have left their demo index behind. Remove every
-            // QueryForge-owned index so the baseline cannot benefit from a previous lab.
+            database.configureBenchmarkTimeouts();
+            if (!database.tryAcquireBenchmarkLock()) {
+                throw new BenchmarkBusyException();
+            }
+
             catalog.dropAllIndexSql().forEach(database::dropIndex);
             database.analyze(challenge.tableName());
             PlanSnapshot before = measure(challenge);
@@ -78,8 +82,8 @@ public class QueryMeasurementService {
             return new ComparisonResult(challenge, before, after, Math.round(changePercent * 10.0) / 10.0,
                     interpretation, MEASURED_RUNS);
         } finally {
-            if (!unlockAfterTransaction) {
-                benchmarkLock.unlock();
+            if (!releaseAfterTransaction) {
+                admission.release();
             }
         }
     }

@@ -13,8 +13,10 @@ class ChallengeCatalogTest {
     private final ChallengeCatalog catalog = new ChallengeCatalog();
 
     @Test
-    void exposesSixUniqueCuratedReadOnlyChallenges() {
+    void exposesOriginalChallengesAndAdditionalCuratedReadOnlyChallenges() {
         assertTrue(catalog.findAll().size() >= 6);
+        assertTrue(catalog.findAll().stream().map(QueryChallenge::id).collect(java.util.stream.Collectors.toSet())
+                .containsAll(Set.of("customer-orders", "review-queue", "date-window", "failed-payments", "product-range", "email-lookup")));
         Set<String> ids = new HashSet<>();
         Pattern selectOnly = Pattern.compile("(?is)^\\s*SELECT\\b.*");
 
@@ -29,7 +31,8 @@ class ChallengeCatalogTest {
             assertTrue(challenge.indexName().matches("idx_[a-z_]+"));
             assertTrue(challenge.createIndexSql().matches("(?is)^CREATE INDEX "
                     + Pattern.quote(challenge.indexName()) + " ON "
-                    + Pattern.quote(challenge.tableName()) + " \\(.+\\)$"));
+                    + Pattern.quote(challenge.tableName()) + " \\(.+\\)( WHERE .+)?$"));
+            assertTrue(challenge.tableNames().stream().allMatch(name -> name.matches("[a-z_]+")));
             assertTrue(challenge.dropIndexSql().equals("DROP INDEX IF EXISTS " + challenge.indexName()));
         }
     }

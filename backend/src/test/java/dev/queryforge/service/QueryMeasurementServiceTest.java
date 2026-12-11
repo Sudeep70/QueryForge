@@ -6,6 +6,10 @@ import dev.queryforge.domain.PlanSnapshot;
 import dev.queryforge.domain.QueryChallenge;
 import org.junit.jupiter.api.Test;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
@@ -23,6 +27,32 @@ class QueryMeasurementServiceTest {
         verify(tx).compareInTransaction(challenge);
         assertThrows(ChallengeNotFoundException.class, () -> service.compare("not-a-challenge"));
         verifyNoMoreInteractions(tx);
+    }
+
+    @Test
+    void concurrentRequestIsRejectedWithoutEnteringTransactionService() throws Exception {
+        ChallengeCatalog catalog = new ChallengeCatalog();
+        BenchmarkTransactionService tx = mock(BenchmarkTransactionService.class);
+        QueryMeasurementService service = new QueryMeasurementService(catalog, tx);
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        when(tx.compareInTransaction(any())).thenAnswer(invocation -> {
+            entered.countDown();
+            assertTrue(release.await(3, TimeUnit.SECONDS));
+            return mock(ComparisonResult.class);
+        });
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            var first = executor.submit(() -> service.compare("customer-orders"));
+            assertTrue(entered.await(2, TimeUnit.SECONDS));
+            assertThrows(BenchmarkBusyException.class, () -> service.compare("review-queue"));
+            release.countDown();
+            first.get(3, TimeUnit.SECONDS);
+            verify(tx, times(1)).compareInTransaction(any());
+        } finally {
+            release.countDown();
+            executor.shutdownNow();
+        }
     }
 
     @Test

@@ -49,6 +49,10 @@ export type ComparisonResult = {
   changePercent: number
   interpretation: string
   measuredRunsPerPhase: number
+  executionTimeReductionMs: number
+  speedupRatio: number
+  indexBuildTimeMs: number
+  indexSizeBytes: number
 }
 
 export type ApiError = {

@@ -36,7 +36,8 @@ public class JdbcBenchmarkDatabase implements BenchmarkDatabase {
     }
 
     @Override
-    public void createIndex(String sql) {
+    public long createIndex(String sql) {
+        long started = System.nanoTime();
         jdbcTemplate.execute((org.springframework.jdbc.core.ConnectionCallback<Void>) connection -> {
             try (Statement statement = connection.createStatement()) {
                 statement.setQueryTimeout(10);
@@ -44,6 +45,13 @@ public class JdbcBenchmarkDatabase implements BenchmarkDatabase {
             }
             return null;
         });
+        return java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
+    }
+
+    @Override
+    public long indexSizeBytes(String indexName) {
+        Long bytes = jdbcTemplate.queryForObject("SELECT pg_relation_size(?::regclass)", Long.class, indexName);
+        return bytes == null ? 0L : bytes;
     }
 
     @Override

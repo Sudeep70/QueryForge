@@ -312,7 +312,9 @@ function PlanCard({ label, accent, plan }: { label: string; accent: 'before' | '
       <div className="plan-metrics">
         <div><strong>{formatInteger(plan.rowsExamined)}</strong><span>ROWS EXAMINED</span></div>
         <div><strong>{formatInteger(plan.rowsReturned)}</strong><span>ROWS RETURNED</span></div>
-        <div><strong>{formatInteger(plan.sharedHitBlocks + plan.sharedReadBlocks)}</strong><span>BUFFER BLOCKS</span></div>
+        <div><strong>{formatMs(plan.planningTimeMs)}</strong><span>PLANNING TIME</span></div>
+        <div><strong>{formatInteger(plan.sharedHitBlocks)}</strong><span>BUFFER HITS</span></div>
+        <div><strong>{formatInteger(plan.sharedReadBlocks)}</strong><span>BUFFER READS</span></div>
       </div>
       <div className="plan-tree-head"><span>EXECUTION PLAN</span><span>{plan.rootNodeType}</span></div>
       <div className="plan-tree"><PlanBranch node={plan.planTree} depth={0} /></div>

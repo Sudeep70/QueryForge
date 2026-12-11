@@ -71,10 +71,14 @@ The UI is served at `http://localhost:5173`; the API is available at `http://loc
 - Four deterministic synthetic tables (`customers`, `products`, `orders`, `activity_events`) with a combined 732,000 rows.
 - Before/after `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` plans.
 - A server-side allowlist of query text, parameters, table names, and index DDL. The browser submits only a challenge ID.
-- A plan-tree view, scan/index node labels, execution time, planning time, approximate rows examined, rows returned, shared buffer blocks, and three measured timing samples.
+- A collapsible plan tree with scan/index node labels, estimated versus actual rows, execution and planning time, approximate rows examined, rows returned, shared buffer blocks, and three measured timing samples.
+- Index creation elapsed time and physical storage bytes from PostgreSQL, shown separately from query execution.
+- Absolute execution-time reduction, percentage change, and baseline-to-indexed speedup ratio. An indexed query is not assumed to be faster.
+- A small measured-sample bar chart, browser-local recent run history, prediction quiz, and JSON/CSV comparison exports.
 - One unreported warm-up execution and three measured runs per phase; the displayed time is the median.
 - A compact glossary and loading/error states.
-- Meaningful unit tests for challenge-catalog safety, plan parsing, and benchmark sequencing.
+- Unit tests for catalog SQL safety, plan parsing, admission behavior, and benchmark metric calculations.
+- PostgreSQL 17 Testcontainers integration tests for advisory lock scope, transaction timeout, transactional DDL rollback, and index cleanup.
 
 ### The challenges
 
@@ -95,6 +99,45 @@ The UI is served at `http://localhost:5173`; the API is available at `http://loc
 ## Architecture
 
 Both deployments serve the React UI and the Java API from the same origin. The API runs only curated SQL with bound parameters and reads real `EXPLAIN ANALYZE` plans from PostgreSQL.
+
+```mermaid
+flowchart LR
+  Browser[React + TypeScript] -->|challenge ID only| API[Spring Boot API]
+  API --> Admission[Non-blocking admission]
+  Admission --> Tx[Transactional benchmark service]
+  Tx --> Lock[(PostgreSQL advisory xact lock)]
+  Tx --> DB[(PostgreSQL 17)]
+  DB --> Plans[EXPLAIN ANALYZE JSON + pg_relation_size]
+  Plans --> API
+  API --> Browser
+```
+
+### Request sequence
+
+```mermaid
+sequenceDiagram
+  participant UI as Browser
+  participant API as Spring API
+  participant DB as PostgreSQL
+  UI->>API: POST /api/challenges/{id}/compare
+  API->>API: Validate catalog ID; try admission semaphore
+  alt admission unavailable
+    API-->>UI: 409 BENCHMARK_BUSY
+  else admitted
+    API->>DB: Begin transaction; set bounded timeouts
+    API->>DB: pg_try_advisory_xact_lock
+    alt database lock unavailable
+      API-->>UI: 409 BENCHMARK_BUSY
+    else lock acquired
+      API->>DB: Drop owned indexes; ANALYZE referenced tables
+      API->>DB: Warm-up + measured EXPLAIN ANALYZE
+      API->>DB: CREATE INDEX; measure duration and pg_relation_size
+      API->>DB: ANALYZE; warm-up + measured EXPLAIN ANALYZE
+      API-->>UI: Plans, timing samples, build time and index bytes
+      Note over DB: Commit retains the selected demo index
+    end
+  end
+```
 
 | Mode | UI and API | Database |
 |---|---|---|
@@ -191,7 +234,9 @@ npm install
 npm run build
 ```
 
-The Docker backend build runs `mvn clean verify`, including the test suite, before assembling the runtime image.
+The Docker backend build runs `mvn clean verify`, including the test suite, before assembling the runtime image. When Docker is available, the Testcontainers integration suite starts an ephemeral PostgreSQL 17 container; it does not require a paid service or a separate persistent database.
+
+Playwright browser tests cover explicit benchmark triggering and challenge selection. In CI, Chromium is installed as an ephemeral runner dependency and the tests run against the local Compose stack.
 
 ## Safety and operational notes
 
@@ -206,6 +251,8 @@ The Docker backend build runs `mvn clean verify`, including the test suite, befo
 - PostgreSQL's planner may decide a sequential scan is cheaper even after an index is created. This is expected behavior, not a failed benchmark.
 - Three runs and one warm-up are enough for an interactive lesson, not a statistically rigorous performance study. Cache warmness, concurrent machine activity, PostgreSQL configuration, and data distribution can change results.
 - Index creation time and storage bytes are reported separately from query execution time. DDL timing includes client/JDBC overhead around the database command and is not a pure storage-engine CPU metric.
+- The JOIN lesson has a two-table measurement scope. The composite-order lesson demonstrates an equality-first candidate; it does not run a simultaneous head-to-head benchmark against every possible key permutation.
+- The browser history is local to the current browser profile and is not synchronized to an account or server.
 - `Rows examined` is an explanatory approximation derived from scan nodes. Different plan shapes, parallel workers, loops, and bitmap operations can make it differ from a literal row-read count.
 - The plan tree and row/buffer summaries come from the median-duration sample; timing samples are all shown.
 - The first seed runs only when the PostgreSQL data volume is empty. Use `docker compose down -v` to reset it and re-seed.

@@ -258,13 +258,14 @@ function App() {
                     </div>
                     <div className="result-strip">
                       <div className="result-symbol"><Zap size={19} /></div>
-                      <div className="result-copy"><strong>{comparison.interpretation}</strong><span>Median of {comparison.measuredRunsPerPhase} measured runs per phase, after one warm-up run. Index costs are measured separately.</span><small>Speedup: {comparison.speedupRatio.toFixed(2)}× · Time saved: {formatMs(comparison.executionTimeReductionMs)} · Index build: {comparison.indexBuildTimeMs} ms · Index size: {formatBytes(comparison.indexSizeBytes)}</small></div>
+                      <div className="result-copy"><strong>{comparison.interpretation}</strong><span>Median of {comparison.measuredRunsPerPhase} measured runs per phase, after one warm-up run. Index costs are measured separately.</span><small>Speedup: {comparison.speedupRatio.toFixed(2)}× · Time saved: {formatMs(comparison.executionTimeReductionMs)}</small></div>
                       <div className={`result-delta ${comparison.changePercent > 2 ? 'positive' : comparison.changePercent < -2 ? 'negative' : ''}`}>
                         {comparison.changePercent > 2 ? <ArrowDownRight size={17} /> : comparison.changePercent < -2 ? <ArrowUpRight size={17} /> : <Activity size={17} />}
                         <strong>{comparison.changePercent > 0 ? '+' : ''}{comparison.changePercent.toFixed(1)}%</strong>
                         <span>{comparison.changePercent > 2 ? 'FASTER' : comparison.changePercent < -2 ? 'SLOWER' : 'CHANGE'}</span>
                       </div>
                     </div>
+                    <div className="tradeoff-grid"><article><strong>{comparison.indexBuildTimeMs} ms</strong><span>INDEX BUILD TIME</span></article><article><strong>{formatBytes(comparison.indexSizeBytes)}</strong><span>INDEX STORAGE</span></article></div>
                     <div className="measurement-note"><Clock3 size={14} /> Timings are real PostgreSQL measurements, not benchmark constants. Cache state, hardware, PostgreSQL version, and planner choices can change the outcome.</div>
                     <div className="report-actions"><button onClick={() => exportComparison(comparison, 'json')}>Export JSON</button><button onClick={() => exportComparison(comparison, 'csv')}>Export CSV</button></div>
                   </>

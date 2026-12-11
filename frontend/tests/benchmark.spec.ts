@@ -24,3 +24,22 @@ test('benchmark is explicit and challenge selection does not submit SQL work', a
   expect(response.status()).toBe(200)
   await expect(page.getByText(/Speedup:/)).toBeVisible()
 })
+
+test('ignores a stale busy response after the visitor switches challenges', async ({ page }) => {
+  await page.route('**/api/challenges/*/compare', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 700))
+    await route.fulfill({
+      status: 409,
+      contentType: 'application/json',
+      body: JSON.stringify({ code: 'BENCHMARK_BUSY', message: 'Another benchmark is running.' }),
+    })
+  })
+  await page.goto('/')
+  const navigation = page.getByRole('navigation', { name: 'Query challenges' })
+  await expect(navigation.getByRole('button').first()).toBeVisible()
+  await page.getByRole('button', { name: 'Run comparison' }).click()
+  await navigation.getByRole('button').nth(1).click()
+  await page.waitForTimeout(900)
+  await expect(page.getByText('Benchmark unavailable')).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Find orders needing review' })).toBeVisible()
+})

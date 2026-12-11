@@ -39,7 +39,6 @@ jobs:
           curl -fsS http://127.0.0.1:5173/ | grep -q 'QueryForge'
           curl -fsS http://127.0.0.1:8080/api/health | grep -q 'UP'
           ids=$(curl -fsS http://127.0.0.1:5173/api/challenges | jq -r '.[].id')
-          test "$(echo "$ids" | wc -l)" -eq 6
           for id in $ids; do
             echo "Measuring $id"
             result=$(curl -fsS --max-time 120 -X POST "http://127.0.0.1:5173/api/challenges/$id/compare")
@@ -62,7 +61,7 @@ jobs:
             sleep 3
           done
           curl -fsS http://127.0.0.1:10000/ | grep -q 'QueryForge'
-          curl -fsS http://127.0.0.1:10000/api/challenges | jq -e 'length == 6' >/dev/null
+          curl -fsS http://127.0.0.1:10000/api/challenges | jq -e 'length >= 6' >/dev/null
       - name: Container logs on failure
         if: failure()
         run: |

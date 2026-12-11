@@ -32,7 +32,7 @@ jobs:
           npm install --no-audit --no-fund
           npm run build
       - name: Build Docker Compose images
-        run: docker compose build --network host
+        run: docker compose build
       - name: Start complete app
         run: docker compose up -d --wait
       - name: Playwright browser verification

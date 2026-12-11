@@ -6,5 +6,9 @@ public record ComparisonResult(
         PlanSnapshot after,
         double changePercent,
         String interpretation,
-        int measuredRunsPerPhase
+        int measuredRunsPerPhase,
+        double executionTimeReductionMs,
+        double speedupRatio,
+        long indexBuildTimeMs,
+        long indexSizeBytes
 ) { }

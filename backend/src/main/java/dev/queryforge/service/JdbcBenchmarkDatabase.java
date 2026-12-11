@@ -5,6 +5,7 @@ import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.stereotype.Repository;
 
 import java.sql.PreparedStatement;
+import java.sql.Statement;
 import java.util.List;
 
 @Repository
@@ -16,13 +17,33 @@ public class JdbcBenchmarkDatabase implements BenchmarkDatabase {
     }
 
     @Override
+    public boolean tryAcquireBenchmarkLock() {
+        Boolean acquired = jdbcTemplate.queryForObject(
+                "SELECT pg_try_advisory_xact_lock(74201931, 1)", Boolean.class);
+        return Boolean.TRUE.equals(acquired);
+    }
+
+    @Override
+    public void configureBenchmarkTimeouts() {
+        jdbcTemplate.execute("SELECT set_config('statement_timeout', '15000ms', true)");
+        jdbcTemplate.execute("SELECT set_config('lock_timeout', '2000ms', true)");
+        jdbcTemplate.execute("SELECT set_config('idle_in_transaction_session_timeout', '30000ms', true)");
+    }
+
+    @Override
     public void dropIndex(String sql) {
         jdbcTemplate.execute(sql);
     }
 
     @Override
     public void createIndex(String sql) {
-        jdbcTemplate.execute(sql);
+        jdbcTemplate.execute((org.springframework.jdbc.core.ConnectionCallback<Void>) connection -> {
+            try (Statement statement = connection.createStatement()) {
+                statement.setQueryTimeout(10);
+                statement.execute(sql);
+            }
+            return null;
+        });
     }
 
     @Override
@@ -40,7 +61,7 @@ public class JdbcBenchmarkDatabase implements BenchmarkDatabase {
             for (int i = 0; i < parameters.size(); i++) {
                 statement.setObject(i + 1, parameters.get(i));
             }
-            statement.setQueryTimeout(5);
+            statement.setQueryTimeout(20);
             return statement;
         }, extractor);
     }

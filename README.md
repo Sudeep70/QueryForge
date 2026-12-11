@@ -2,7 +2,7 @@
 
 **An interactive PostgreSQL performance lab:** run a real query, add an index, and see what changed in the execution plan.
 
-**[Try the live demo](https://queryforge-2zxo.onrender.com/)** · [Explore the six challenges](#the-six-challenges) · [Run locally](#quick-start-windows-11)
+**[Try the live demo](https://queryforge-2zxo.onrender.com/)** · [Explore the challenges](#the-challenges) · [Run locally](#quick-start-windows-11)
 
 Pick a curated challenge and compare the same parameterized query before and after an index. QueryForge shows PostgreSQL's actual plan tree, rows examined estimate, buffer activity, three measured samples, and median execution time.
 
@@ -67,7 +67,7 @@ The UI is served at `http://localhost:5173`; the API is available at `http://loc
 
 ## What is included
 
-- Six fixed, read-only SQL challenges with bound parameters.
+- Eleven fixed, read-only SQL challenges with bound parameters.
 - Four deterministic synthetic tables (`customers`, `products`, `orders`, `activity_events`) with a combined 732,000 rows.
 - Before/after `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` plans.
 - A server-side allowlist of query text, parameters, table names, and index DDL. The browser submits only a challenge ID.
@@ -76,7 +76,7 @@ The UI is served at `http://localhost:5173`; the API is available at `http://loc
 - A compact glossary and loading/error states.
 - Meaningful unit tests for challenge-catalog safety, plan parsing, and benchmark sequencing.
 
-### The six challenges
+### The challenges
 
 | # | Challenge | Query pattern | Index lesson |
 |---:|---|---|---|
@@ -86,6 +86,11 @@ The UI is served at `http://localhost:5173`; the API is available at `http://loc
 | 4 | Recent failed payment events | Equality + range | Composite B-tree on `(event_type, occurred_at DESC)` |
 | 5 | Products in a category and price band | Equality + numeric range | Composite B-tree on `(category_id, price)` |
 | 6 | Case-insensitive email lookup | Expression predicate | Expression index on `LOWER(email)` |
+| 7 | Join customers to recent orders | Multi-table join + filters | Index supporting customer join and order date range |
+| 8 | Cover a customer order lookup | Selective lookup + projected columns | Covering index using `INCLUDE` |
+| 9 | Index only payment-review orders | Predicate-specific subset | Partial index with a stable status predicate |
+| 10 | Compare composite key ordering | Equality + time range | Equality-first composite B-tree |
+| 11 | Filter a common order status | Low-selectivity filter | Candidate index that may lose to a sequential scan |
 
 ## Architecture
 
@@ -96,14 +101,14 @@ Both deployments serve the React UI and the Java API from the same origin. The A
 | [Live demo](https://queryforge-2zxo.onrender.com/) | One Render Docker service: Spring Boot serves the built React app and `/api/*` | Neon PostgreSQL (Singapore); seeded on first start |
 | Local development | Docker Compose: Nginx serves React and proxies `/api/*` to Spring Boot | PostgreSQL 17 container with a persistent volume |
 
-The hosted and local modes use the same six challenges and synthetic seed data.
+The hosted and local modes use the same eleven challenges and synthetic seed data.
 
 ### Backend
 
 - Spring Boot 3.5, Java 21, Spring Web, Spring JDBC, Bean Validation, PostgreSQL JDBC.
 - `ChallengeCatalog` is the sole source of allowed queries and index DDL.
 - `JdbcBenchmarkDatabase` binds values through `PreparedStatement`; only catalog-owned SQL and DDL reach it.
-- `QueryMeasurementService` serializes comparison operations within the API process, removes the challenge's index for the baseline, analyzes the target table, measures, creates the index, analyzes again, and remeasures.
+- `QueryMeasurementService` acquires non-blocking admission before invoking `BenchmarkTransactionService`, so rejected requests do not borrow a JDBC connection. The transactional service takes a PostgreSQL transaction-scoped advisory lock, removes all catalog-owned demo indexes, analyzes every table referenced by the selected challenge, measures, creates the candidate index, records build time and `pg_relation_size`, then remeasures.
 - `PlanAnalysisService` turns PostgreSQL's JSON plan into a small response model and recursively walks child plan nodes.
 - The comparison runs in a database transaction. A successful comparison commits the new index; on an error, PostgreSQL rolls back the transactional DDL.
 
@@ -119,11 +124,11 @@ The hosted and local modes use the same six challenges and synthetic seed data.
 For a selected challenge, the backend performs these steps:
 
 1. Acquire non-blocking in-process admission, then try a transaction-scoped PostgreSQL advisory lock. If another benchmark is active, the API returns HTTP 409 with `BENCHMARK_BUSY` rather than holding a request thread waiting.
-2. Drop all QueryForge-owned challenge indexes, so a previous lab cannot accidentally improve the next challenge's baseline, then run `ANALYZE` for the target table.
+2. Drop all QueryForge-owned challenge indexes, then run `ANALYZE` for every table referenced by the challenge (including both sides of JOIN lessons).
 3. Execute one unreported warm-up, followed by three measured `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` executions.
 4. Select the median-duration measured plan. Its plan tree, rows, and buffer metrics are shown alongside all three timing samples.
-5. Create the catalog's corresponding index, run `ANALYZE`, and repeat the warm-up plus three measured executions.
-6. Compare the two median execution times and report whether the indexed sample was faster, slower, or changed only slightly.
+5. Create the catalog's corresponding index, measure the DDL elapsed time separately, query PostgreSQL `pg_relation_size` for its physical bytes, run `ANALYZE`, and repeat the warm-up plus three measured executions.
+6. Compare the two median execution times and report percentage reduction, absolute time reduction, and speedup ratio. Index build time and bytes remain separate trade-off measurements.
 
 The actual SQL is a `SELECT`, and its values are bound using a JDBC prepared statement. `EXPLAIN ANALYZE` executes that SELECT so PostgreSQL can report actual execution measurements. The API never accepts SQL text, table names, parameters, or DDL from a browser request.
 
@@ -132,7 +137,9 @@ The actual SQL is a `SELECT`, and its values are bound using a JDBC prepared sta
 - **Sequential scan (`Seq Scan`)** — PostgreSQL visits table rows in sequence and checks the filter. That can be efficient when most rows are needed, but costly for a selective lookup on a large table.
 - **Index scan (`Index Scan` / `Index Only Scan`)** — PostgreSQL uses an index to locate matching keys. An ordinary index scan may still fetch table rows; an index-only scan can avoid many heap visits when visibility information permits.
 - **Bitmap scan** — PostgreSQL can collect matching row locations from an index, then visit table pages in a batch. It is still an index-assisted plan.
-- **Execution time** — PostgreSQL's measured execution duration for one `EXPLAIN ANALYZE` run. It is not a prediction and does not include index-build time.
+- **Execution time** — PostgreSQL's measured execution duration for one `EXPLAIN ANALYZE` run. Index-build time is separately measured with a monotonic JVM clock around the DDL call.
+- **Index storage** — Bytes reported by PostgreSQL `pg_relation_size` for the created index. This is physical relation size at measurement time.
+- **Speedup ratio** — Baseline median divided by indexed median. Values above 1 indicate lower measured execution time; values below 1 indicate higher measured execution time. This does not include index build or storage cost.
 - **Rows examined** — QueryForge's estimate based on scan-node `Actual Rows` plus rows removed by filter/recheck, adjusted for loops. It sums scan-node work across the plan; it is not an exact count of disk pages or every internal tuple operation.
 - **Rows returned** — The root plan node's actual output rows adjusted for its loop count.
 - **Buffer blocks** — Shared buffer hits and reads reported on the root plan node. A hit was already in PostgreSQL shared buffers; a read needed to be brought into shared buffers.
@@ -143,7 +150,7 @@ The actual SQL is a `SELECT`, and its values are bound using a JDBC prepared sta
 | Method | Endpoint | Purpose |
 |---|---|---|
 | `GET` | `/api/health` | Backend and database health |
-| `GET` | `/api/challenges` | List the six curated challenges |
+| `GET` | `/api/challenges` | List all curated challenges |
 | `GET` | `/api/challenges/{id}` | Read one challenge |
 | `POST` | `/api/challenges/{id}/compare` | Run its fixed before/after measurement |
 
@@ -198,7 +205,7 @@ The Docker backend build runs `mvn clean verify`, including the test suite, befo
 
 - PostgreSQL's planner may decide a sequential scan is cheaper even after an index is created. This is expected behavior, not a failed benchmark.
 - Three runs and one warm-up are enough for an interactive lesson, not a statistically rigorous performance study. Cache warmness, concurrent machine activity, PostgreSQL configuration, and data distribution can change results.
-- Index creation time and storage overhead are not included in the execution-time comparison.
+- Index creation time and storage bytes are reported separately from query execution time. DDL timing includes client/JDBC overhead around the database command and is not a pure storage-engine CPU metric.
 - `Rows examined` is an explanatory approximation derived from scan nodes. Different plan shapes, parallel workers, loops, and bitmap operations can make it differ from a literal row-read count.
 - The plan tree and row/buffer summaries come from the median-duration sample; timing samples are all shown.
 - The first seed runs only when the PostgreSQL data volume is empty. Use `docker compose down -v` to reset it and re-seed.
@@ -214,6 +221,6 @@ The [live QueryForge demo](https://queryforge-2zxo.onrender.com/) runs as one Re
 1. Create a free Neon project in **AWS Asia Pacific 1 (Singapore)**. In Neon's Connect panel choose the **direct** connection string, then note the hostname, database, role, and password. Do not commit the connection string.
 2. Connect this private repository to Render and create a Blueprint from `render.yaml` on the **Free** plan in Singapore.
 3. Supply Render's secret environment values: `SPRING_DATASOURCE_URL=jdbc:postgresql://<neon-host>/<database>?sslmode=require`, `SPRING_DATASOURCE_USERNAME=<role>`, and `SPRING_DATASOURCE_PASSWORD=<password>`. Render's `SERVER_PORT=10000` and `QUERYFORGE_SEED_ON_STARTUP=true` are defined in the Blueprint.
-4. On the first successful start, the hosted service seeds a new empty database in one transaction. Later restarts reuse the data. Open the Render URL and try the six measured challenges.
+4. On the first successful start, the hosted service seeds a new empty database in one transaction. Later restarts reuse the data. Open the Render URL and try the measured challenges.
 
 The public demo executes only fixed queries from the server-side catalog. Free Render services sleep after inactivity and can take about a minute to wake up. Neon and Render have usage limits; do not assume unlimited requests. Timing results vary by hardware, network, and cache state.

@@ -295,3 +295,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--lime); outline-
 .learning-tools { margin: 18px 0; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
 .learning-tools p, .learning-tools li { color: var(--muted); font-size: 13px; }
 @media (max-width: 720px) { .report-actions button { flex: 1; } .plan-node-estimate { margin-left: 8px; } .plan-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.tradeoff-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }
+.tradeoff-grid article { display: flex; flex-direction: column; gap: 5px; padding: 13px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.tradeoff-grid strong { color: var(--text); font-size: 16px; }
+.tradeoff-grid span { color: var(--muted); font: 9px var(--mono); letter-spacing: .6px; }

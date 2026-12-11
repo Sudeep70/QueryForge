@@ -75,7 +75,9 @@ function App() {
   }, [])
 
   useEffect(() => {
-    if (historyReady) localStorage.setItem('queryforge-history', JSON.stringify(history))
+    if (historyReady) {
+      try { localStorage.setItem('queryforge-history', JSON.stringify(history)) } catch { /* Local history is optional when storage is unavailable. */ }
+    }
   }, [history, historyReady])
 
   useEffect(() => {
@@ -273,7 +275,7 @@ function App() {
                 )}
 
                 {history.length > 0 && <section className="learning-tools"><div className="section-kicker">LOCAL PROGRESS · {history.length} RECENT RUNS</div><p>Recent measurements saved in this browser only.</p><ul>{history.slice(0,5).map((item,index) => <li key={item.id + item.at + index}>{item.title}: {formatMs(item.before)} → {formatMs(item.after)}</li>)}</ul></section>}
-                <section className="learning-tools"><div className="section-kicker">PREDICTION QUIZ · EDUCATIONAL, NOT MEASURED</div><p>Does adding an index guarantee a faster query?</p><button onClick={() => setQuizRevealed(true)}>No — it depends on selectivity and planner cost</button></section>
+                <section className="learning-tools"><div className="section-kicker">PREDICTION QUIZ · EDUCATIONAL, NOT MEASURED</div><p>Does adding an index guarantee a faster query?</p><button onClick={() => setQuizRevealed(true)}>No — it depends on selectivity and planner cost</button>{quizRevealed && <p aria-live="polite">Correct. PostgreSQL may prefer a sequential scan for common values. Indexes also consume storage and add write overhead.</p>}</section>
                 <section className="glossary-section">
                   <div className="glossary-heading"><div className="section-kicker">THE QUICK GLOSSARY</div><span>FOUR TERMS TO KNOW</span></div>
                   <div className="glossary-grid">

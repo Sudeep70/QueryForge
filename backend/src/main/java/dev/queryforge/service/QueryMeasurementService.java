@@ -1,111 +1,23 @@
 package dev.queryforge.service;
 
 import dev.queryforge.domain.ComparisonResult;
-import dev.queryforge.domain.PlanSnapshot;
-import dev.queryforge.domain.QueryChallenge;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
-import java.util.concurrent.locks.ReentrantLock;
 
 @Service
 public class QueryMeasurementService {
-    private static final int MEASURED_RUNS = 3;
     private final ChallengeCatalog catalog;
-    private final BenchmarkDatabase database;
-    private final PlanAnalysisService planAnalysisService;
+    private final BenchmarkTransactionService transactionService;
     private final java.util.concurrent.Semaphore admission = new java.util.concurrent.Semaphore(1);
 
-    public QueryMeasurementService(ChallengeCatalog catalog,
-                                   BenchmarkDatabase database,
-                                   PlanAnalysisService planAnalysisService) {
-        this.catalog = catalog;
-        this.database = database;
-        this.planAnalysisService = planAnalysisService;
+    public QueryMeasurementService(ChallengeCatalog catalog, BenchmarkTransactionService transactionService) {
+        this.catalog = catalog; this.transactionService = transactionService;
     }
 
-    /**
-     * Only catalog-owned SQL reaches this path. Admission never waits for a worker
-     * thread, and the transaction-scoped PostgreSQL lock coordinates API instances.
-     */
-    @Transactional(timeout = 45)
+    /** Admission is acquired before calling the transactional bean, so rejected requests do not borrow a JDBC connection. */
     public ComparisonResult compare(String challengeId) {
-        QueryChallenge challenge = catalog.getRequired(challengeId);
-        if (!admission.tryAcquire()) {
-            throw new BenchmarkBusyException();
-        }
-
-        boolean releaseAfterTransaction = false;
-        try {
-            if (TransactionSynchronizationManager.isSynchronizationActive()) {
-                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                    @Override
-                    public void afterCompletion(int status) {
-                        admission.release();
-                    }
-                });
-                releaseAfterTransaction = true;
-            }
-
-            database.configureBenchmarkTimeouts();
-            if (!database.tryAcquireBenchmarkLock()) {
-                throw new BenchmarkBusyException();
-            }
-
-            catalog.dropAllIndexSql().forEach(database::dropIndex);
-            database.analyze(challenge.tableName());
-            PlanSnapshot before = measure(challenge);
-
-            database.createIndex(challenge.createIndexSql());
-            database.analyze(challenge.tableName());
-            PlanSnapshot after = measure(challenge);
-
-            double changePercent = before.executionTimeMs() <= 0
-                    ? 0
-                    : ((before.executionTimeMs() - after.executionTimeMs()) / before.executionTimeMs()) * 100.0;
-            String interpretation;
-            if (changePercent > 2) {
-                interpretation = String.format(Locale.ROOT,
-                        "The indexed run measured %.1f%% faster in this sample.", changePercent);
-            } else if (changePercent < -2) {
-                interpretation = String.format(Locale.ROOT,
-                        "The indexed run measured %.1f%% slower in this sample.", Math.abs(changePercent));
-            } else {
-                interpretation = "The measured difference was small in this sample; the planner and cache state matter.";
-            }
-
-            return new ComparisonResult(challenge, before, after, Math.round(changePercent * 10.0) / 10.0,
-                    interpretation, MEASURED_RUNS);
-        } finally {
-            if (!releaseAfterTransaction) {
-                admission.release();
-            }
-        }
-    }
-
-    private PlanSnapshot measure(QueryChallenge challenge) {
-        // One unreported warm-up reduces the impact of first-use setup on the displayed samples.
-        database.explainAnalyze(challenge.querySql(), challenge.parameters());
-        List<Double> times = new ArrayList<>();
-        List<PlanSnapshot> snapshots = new ArrayList<>();
-        for (int run = 0; run < MEASURED_RUNS; run++) {
-            String explainJson = database.explainAnalyze(challenge.querySql(), challenge.parameters());
-            PlanSnapshot snapshot = planAnalysisService.analyze(explainJson);
-            snapshots.add(snapshot);
-            times.add(snapshot.executionTimeMs());
-        }
-
-        // Keep the displayed tree and row/buffer metrics attached to the median-time run,
-        // rather than accidentally pairing the median with whichever sample ran last.
-        List<PlanSnapshot> sortedSnapshots = new ArrayList<>(snapshots);
-        sortedSnapshots.sort((left, right) -> Double.compare(left.executionTimeMs(), right.executionTimeMs()));
-        PlanSnapshot medianSnapshot = sortedSnapshots.get(sortedSnapshots.size() / 2);
-        double median = medianSnapshot.executionTimeMs();
-        return medianSnapshot.withMedianExecutionTime(median).withSamples(times);
+        var challenge = catalog.getRequired(challengeId);
+        if (!admission.tryAcquire()) throw new BenchmarkBusyException();
+        try { return transactionService.compareInTransaction(challenge); }
+        finally { admission.release(); }
     }
 }

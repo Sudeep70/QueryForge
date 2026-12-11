@@ -52,10 +52,8 @@ function App() {
         setRunError(error instanceof Error ? error.message : 'The benchmark failed. Please retry.')
       }
     } finally {
-      if (requestId === requestSequence.current) {
-        requestInFlight.current = false
-        setRunning(false)
-      }
+      requestInFlight.current = false
+      setRunning(false)
     }
   }, [])
 
@@ -87,6 +85,7 @@ function App() {
   )
 
   const selectChallenge = (challenge: QueryChallenge) => {
+    requestSequence.current += 1
     setSelectedId(challenge.id)
     setComparison(null)
     setRunError('')
@@ -235,7 +234,7 @@ function App() {
                     </div>
                     <div className="result-strip">
                       <div className="result-symbol"><Zap size={19} /></div>
-                      <div className="result-copy"><strong>{comparison.interpretation}</strong><span>Median of {comparison.measuredRunsPerPhase} measured runs per phase, after one warm-up run. The index remains in the demo database.</span></div>
+                      <div className="result-copy"><strong>{comparison.interpretation}</strong><span>Median of {comparison.measuredRunsPerPhase} measured runs per phase, after one warm-up run. Index costs are measured separately.</span><small>Speedup: {comparison.speedupRatio.toFixed(2)}× · Time saved: {formatMs(comparison.executionTimeReductionMs)} · Index build: {comparison.indexBuildTimeMs} ms · Index size: {formatBytes(comparison.indexSizeBytes)}</small></div>
                       <div className={`result-delta ${comparison.changePercent > 2 ? 'positive' : comparison.changePercent < -2 ? 'negative' : ''}`}>
                         {comparison.changePercent > 2 ? <ArrowDownRight size={17} /> : comparison.changePercent < -2 ? <ArrowUpRight size={17} /> : <Activity size={17} />}
                         <strong>{comparison.changePercent > 0 ? '+' : ''}{comparison.changePercent.toFixed(1)}%</strong>
@@ -333,6 +332,12 @@ function DetailSkeleton() {
 function formatMs(value: number) {
   if (!Number.isFinite(value)) return '—'
   return `${value < 0.01 ? value.toFixed(3) : value.toFixed(2)} ms`
+}
+
+function formatBytes(value: number) {
+  if (value < 1024) return `${value} B`
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`
+  return `${(value / (1024 * 1024)).toFixed(2)} MB`
 }
 
 function formatInteger(value: number) {

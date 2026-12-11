@@ -272,7 +272,7 @@ function App() {
                 )}
 
                 {!running && !comparison && !runError && (
-                  <div className="empty-result"><Gauge size={22} /><div><strong>Ready to inspect the plan?</strong><span>Run the benchmark to see PostgreSQL's measured execution plan before and after the index.</span></div><button onClick={() => runChallenge(selected.id)}>Run comparison <ArrowRight size={15} /></button></div>
+                  <div className="empty-result"><Gauge size={22} /><div><strong>Ready to inspect the plan?</strong><span>Run the benchmark to see PostgreSQL's measured execution plan before and after the index.</span></div><button onClick={() => runChallenge(selected.id)}>Start benchmark <ArrowRight size={15} /></button></div>
                 )}
 
                 {history.length > 0 && <section className="learning-tools"><div className="section-kicker">LOCAL PROGRESS · {new Set(history.map((item) => item.id)).size}/{challenges.length} CHALLENGES EXPLORED · {history.length} RUNS</div><p>Recent measurements saved in this browser only.</p><ul>{history.slice(0,5).map((item,index) => <li key={item.id + item.at + index}>{item.title}: {formatMs(item.before)} → {formatMs(item.after)}</li>)}</ul></section>}

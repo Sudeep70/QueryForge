@@ -23,6 +23,7 @@ test('benchmark is explicit and challenge selection does not submit SQL work', a
   const response = await responsePromise
   expect(response.status()).toBe(200)
   await expect(page.getByText(/Speedup:/)).toBeVisible()
+  await page.screenshot({ path: test.info().outputPath('queryforge-v2.png'), fullPage: true })
 })
 
 test('ignores a stale busy response after the visitor switches challenges', async ({ page }) => {

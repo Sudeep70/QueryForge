@@ -31,7 +31,7 @@ class ChallengeCatalogTest {
             assertTrue(challenge.indexName().matches("idx_[a-z_]+"));
             assertTrue(challenge.createIndexSql().matches("(?is)^CREATE INDEX "
                     + Pattern.quote(challenge.indexName()) + " ON "
-                    + Pattern.quote(challenge.tableName()) + " \\(.+\\)( WHERE .+)?$"));
+                    + Pattern.quote(challenge.tableName()) + " \\(.+\\)( INCLUDE \\(.+\\))?( WHERE .+)?$"));
             assertTrue(challenge.tableNames().stream().allMatch(name -> name.matches("[a-z_]+")));
             assertTrue(challenge.dropIndexSql().equals("DROP INDEX IF EXISTS " + challenge.indexName()));
         }

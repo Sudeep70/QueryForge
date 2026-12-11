@@ -36,6 +36,7 @@ function App() {
   const [runError, setRunError] = useState('')
   const [history, setHistory] = useState<Array<{id:string; title:string; before:number; after:number; at:string}>>([])
   const [historyReady, setHistoryReady] = useState(false)
+  const [quizRevealed, setQuizRevealed] = useState(false)
   const requestSequence = useRef(0)
   const requestInFlight = useRef(false)
 
@@ -268,7 +269,7 @@ function App() {
                 )}
 
                 {history.length > 0 && <section className="learning-tools"><div className="section-kicker">LOCAL PROGRESS · {history.length} RECENT RUNS</div><p>Recent measurements saved in this browser only.</p><ul>{history.slice(0,5).map((item,index) => <li key={item.id + item.at + index}>{item.title}: {formatMs(item.before)} → {formatMs(item.after)}</li>)}</ul></section>}
-                <section className="learning-tools"><div className="section-kicker">PREDICTION QUIZ · EDUCATIONAL, NOT MEASURED</div><p>Does adding an index guarantee a faster query?</p><button onClick={() => setRunError('Correct: PostgreSQL may choose a sequential scan when many rows match. Indexes also add storage and write costs.')}>No — it depends on selectivity and planner cost</button></section>
+                <section className="learning-tools"><div className="section-kicker">PREDICTION QUIZ · EDUCATIONAL, NOT MEASURED</div><p>Does adding an index guarantee a faster query?</p><button onClick={() => setQuizRevealed(true)}>No — it depends on selectivity and planner cost</button></section>
                 <section className="glossary-section">
                   <div className="glossary-heading"><div className="section-kicker">THE QUICK GLOSSARY</div><span>FOUR TERMS TO KNOW</span></div>
                   <div className="glossary-grid">

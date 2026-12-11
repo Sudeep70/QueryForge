@@ -3,8 +3,8 @@ package dev.queryforge.service;
 import dev.queryforge.domain.QueryChallenge;
 import org.springframework.stereotype.Component;
 
-import java.util.List;
 import java.math.BigDecimal;
+import java.util.List;
 import java.time.OffsetDateTime;
 import java.util.Map;
 import java.util.function.Function;

@@ -255,7 +255,7 @@ Playwright browser tests cover explicit benchmark triggering and challenge selec
 - The browser history is local to the current browser profile and is not synchronized to an account or server.
 - `Rows examined` is an explanatory approximation derived from scan nodes. Different plan shapes, parallel workers, loops, and bitmap operations can make it differ from a literal row-read count.
 - The plan tree and row/buffer summaries come from the median-duration sample; timing samples are all shown.
-- The first seed runs only when the PostgreSQL data volume is empty. Use `docker compose down -v` to reset it and re-seed.
+- The first seed runs only when the PostgreSQL data volume is empty. Use `docker compose down -v` to reset it and re-seed. The repository's current challenge catalog includes the original six lessons plus JOIN, covering, partial, composite-order, and low-selectivity examples.
 
 ## License
 

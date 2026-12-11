@@ -152,7 +152,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--lime); outline-
 .plan-time { display: flex; flex-direction: column; gap: 3px; margin: 16px 0 14px; }
 .plan-time strong { color: #f0f3eb; font: 600 29px var(--display); letter-spacing: -1px; }
 .plan-time span, .plan-metrics span { color: #778477; font: 8px var(--mono); letter-spacing: .6px; }
-.plan-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; padding: 11px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.plan-metrics { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; padding: 11px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .plan-metrics > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .plan-metrics strong { overflow: hidden; color: #cbd7c8; font: 600 13px var(--display); text-overflow: ellipsis; }
 .plan-tree-head { display: flex; justify-content: space-between; gap: 9px; margin: 14px 0 8px; color: #748273; font: 8px var(--mono); letter-spacing: .5px; }
@@ -281,3 +281,22 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--lime); outline-
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+
+/* Query-plan learning additions */
+.plan-branch { margin: 4px 0; }
+.plan-branch > summary { cursor: pointer; list-style: disclosure-closed; }
+.plan-branch[open] > summary { list-style: disclosure-open; }
+.plan-node-estimate { display: block; color: var(--muted); margin: 4px 0 7px 34px; font-size: 11px; }
+.sample-chart { display: flex; align-items: end; gap: 8px; min-height: 48px; padding: 5px 0; }
+.sample-chart div { flex: 1; min-width: 8px; border-radius: 4px 4px 0 0; background: var(--lime-dark); opacity: .8; }
+.report-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.report-actions button, .learning-tools button { border: 1px solid var(--line); border-radius: 8px; background: var(--panel-raised); padding: 8px 12px; cursor: pointer; }
+.learning-tools { margin: 18px 0; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.learning-tools p, .learning-tools li { color: var(--muted); font-size: 13px; }
+@media (max-width: 720px) { .report-actions button { flex: 1; } .plan-node-estimate { margin-left: 8px; } .plan-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.tradeoff-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }
+.tradeoff-grid article { display: flex; flex-direction: column; gap: 5px; padding: 13px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.tradeoff-grid strong { color: var(--text); font-size: 16px; }
+.tradeoff-grid span { color: var(--muted); font: 9px var(--mono); letter-spacing: .6px; }

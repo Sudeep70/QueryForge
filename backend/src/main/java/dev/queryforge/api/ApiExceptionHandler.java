@@ -2,6 +2,7 @@ package dev.queryforge.api;
 
 import dev.queryforge.domain.ApiError;
 import dev.queryforge.service.ChallengeNotFoundException;
+import dev.queryforge.service.BenchmarkBusyException;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -15,6 +16,12 @@ public class ApiExceptionHandler {
     @ExceptionHandler(ChallengeNotFoundException.class)
     public ResponseEntity<ApiError> handleNotFound(ChallengeNotFoundException exception) {
         return response(HttpStatus.NOT_FOUND, "CHALLENGE_NOT_FOUND", exception.getMessage());
+    }
+
+    @ExceptionHandler(BenchmarkBusyException.class)
+    public ResponseEntity<ApiError> handleBusy(BenchmarkBusyException exception) {
+        return response(HttpStatus.CONFLICT, "BENCHMARK_BUSY",
+                "Another benchmark is running. Please wait a few seconds and retry.");
     }
 
     @ExceptionHandler(DataAccessException.class)

@@ -2,15 +2,20 @@ name: Verify QueryForge
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: queryforge-verify-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -31,15 +36,41 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           npm run build
+      - uses: docker/setup-buildx-action@v3
+        with:
+          driver-opts: network=host
+          buildkitd-flags: --allow-insecure-entitlement network.host
+      - name: Build Docker Compose images
+        run: |
+          docker buildx build --allow network.host --network host --load -t queryforge-backend ./backend
+          docker buildx build --load -t queryforge-frontend ./frontend
       - name: Start complete app
-        run: docker compose up --build -d --wait
-      - name: Test HTTP and six live comparisons
+        run: docker compose up -d --no-build --wait
+      - name: Playwright browser verification
+        working-directory: frontend
+        env:
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:5173
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:browser
+      - name: Upload verification artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: queryforge-verification
+          path: |
+            frontend/package-lock.json
+            frontend/test-results/
+          if-no-files-found: warn
+          retention-days: 3
+      - name: Test HTTP and every catalog challenge
         run: |
           set -euo pipefail
           curl -fsS http://127.0.0.1:5173/ | grep -q 'QueryForge'
           curl -fsS http://127.0.0.1:8080/api/health | grep -q 'UP'
-          ids=$(curl -fsS http://127.0.0.1:5173/api/challenges | jq -r '.[].id')
-          test "$(echo "$ids" | wc -l)" -eq 6
+          catalog=$(curl -fsS http://127.0.0.1:5173/api/challenges)
+          echo "$catalog" | jq -e 'length > 0 and ([.[].id] as $ids | ["customer-orders", "review-queue", "date-window", "failed-payments", "product-range", "email-lookup"] | all(.[]; . as $id | $ids | index($id) != null))' >/dev/null
+          ids=$(echo "$catalog" | jq -r '.[].id')
           for id in $ids; do
             echo "Measuring $id"
             result=$(curl -fsS --max-time 120 -X POST "http://127.0.0.1:5173/api/challenges/$id/compare")
@@ -48,7 +79,7 @@ jobs:
           done
       - name: Build and smoke-test hosted image
         run: |
-          docker build -f Dockerfile.hosted -t queryforge-hosted .
+          docker buildx build --allow network.host --network host --load -f Dockerfile.hosted -t queryforge-hosted .
           docker run -d --name queryforge-hosted --network queryforge_default \
             -p 127.0.0.1:10000:10000 \
             -e SERVER_PORT=10000 \
@@ -62,7 +93,7 @@ jobs:
             sleep 3
           done
           curl -fsS http://127.0.0.1:10000/ | grep -q 'QueryForge'
-          curl -fsS http://127.0.0.1:10000/api/challenges | jq -e 'length == 6' >/dev/null
+          curl -fsS http://127.0.0.1:10000/api/challenges | jq -e 'length > 0 and ([.[].id] as $ids | ["customer-orders", "review-queue", "date-window", "failed-payments", "product-range", "email-lookup"] | all(.[]; . as $id | $ids | index($id) != null))' >/dev/null
       - name: Container logs on failure
         if: failure()
         run: |

@@ -21,6 +21,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     } catch {
       // A proxy or startup failure can return a non-JSON response.
     }
+    if (response.status === 409 || body.code === 'BENCHMARK_BUSY') {
+      throw new Error('Another benchmark is running. Give it a moment, then retry.')
+    }
     throw new Error(body.message ?? `Request failed (${response.status}). Check the API and retry.`)
   }
 

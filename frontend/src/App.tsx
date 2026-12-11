@@ -32,26 +32,53 @@ function App() {
   const [comparison, setComparison] = useState<ComparisonResult | null>(null)
   const [loadingChallenges, setLoadingChallenges] = useState(true)
   const [running, setRunning] = useState(false)
+  const [runningId, setRunningId] = useState('')
   const [pageError, setPageError] = useState('')
   const [runError, setRunError] = useState('')
+  const [history, setHistory] = useState<Array<{id:string; title:string; before:number; after:number; at:string}>>([])
+  const [historyReady, setHistoryReady] = useState(false)
+  const [quizRevealed, setQuizRevealed] = useState(false)
   const requestSequence = useRef(0)
+  const requestInFlight = useRef(false)
 
   const runChallenge = useCallback(async (id: string) => {
+    if (requestInFlight.current) return
+    requestInFlight.current = true
     const requestId = ++requestSequence.current
     setRunning(true)
+    setRunningId(id)
     setRunError('')
     setComparison(null)
     try {
       const result = await compareChallenge(id)
-      if (requestId === requestSequence.current) setComparison(result)
+      if (requestId === requestSequence.current) {
+        setComparison(result)
+        setHistory((items) => [{ id: result.challenge.id, title: result.challenge.title, before: result.before.executionTimeMs, after: result.after.executionTimeMs, at: new Date().toISOString() }, ...items].slice(0, 20))
+      }
     } catch (error) {
       if (requestId === requestSequence.current) {
         setRunError(error instanceof Error ? error.message : 'The benchmark failed. Please retry.')
       }
     } finally {
-      if (requestId === requestSequence.current) setRunning(false)
+      requestInFlight.current = false
+      setRunning(false)
+      setRunningId('')
     }
   }, [])
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('queryforge-history')
+      if (saved) setHistory(JSON.parse(saved) as typeof history)
+    } catch { /* Ignore malformed browser history. */ }
+    setHistoryReady(true)
+  }, [])
+
+  useEffect(() => {
+    if (historyReady) {
+      try { localStorage.setItem('queryforge-history', JSON.stringify(history)) } catch { /* Local history is optional when storage is unavailable. */ }
+    }
+  }, [history, historyReady])
 
   useEffect(() => {
     let active = true
@@ -62,7 +89,6 @@ function App() {
         setLoadingChallenges(false)
         if (items.length > 0) {
           setSelectedId(items[0].id)
-          void runChallenge(items[0].id)
         }
       })
       .catch((error: unknown) => {
@@ -74,7 +100,7 @@ function App() {
       active = false
       requestSequence.current += 1
     }
-  }, [runChallenge])
+  }, [])
 
   const selected = useMemo(
     () => challenges.find((challenge) => challenge.id === selectedId),
@@ -82,8 +108,10 @@ function App() {
   )
 
   const selectChallenge = (challenge: QueryChallenge) => {
+    requestSequence.current += 1
     setSelectedId(challenge.id)
-    void runChallenge(challenge.id)
+    setComparison(null)
+    setRunError('')
   }
 
   const readyCount = challenges.length
@@ -127,7 +155,7 @@ function App() {
             <div className="art-connector connector-b" />
           </div>
           <div className="hero-stats">
-            <div><strong>{readyCount || '06'}</strong><span>CURATED CHALLENGES</span></div>
+            <div><strong>{readyCount || '—'}</strong><span>CURATED CHALLENGES</span></div>
             <div><strong>732K</strong><span>SEEDED ROWS</span></div>
             <div><strong>3×</strong><span>MEDIAN SAMPLES / PHASE</span></div>
             <div><strong>₹0</strong><span>COST TO TRY</span></div>
@@ -212,7 +240,7 @@ function App() {
                   <div><div className="section-kicker">LIVE EXPLAIN ANALYZE <span className="kicker-separator">/</span> POSTGRESQL</div><h3>Before &amp; after</h3></div>
                   <button className="run-button" onClick={() => runChallenge(selected.id)} disabled={running || loadingChallenges}>
                     {running ? <LoaderCircle className="spin" size={16} /> : comparison ? <RefreshCw size={15} /> : <Play size={15} />}
-                    {running ? 'Measuring…' : comparison ? 'Run again' : 'Run comparison'}
+                    {running ? (runningId === selected.id ? 'Measuring…' : 'Finishing previous run…') : comparison ? 'Run again' : 'Run comparison'}
                   </button>
                 </div>
 
@@ -220,7 +248,8 @@ function App() {
                   <div className="run-error"><XCircle size={17} /><div><strong>Benchmark unavailable</strong><p>{runError}</p></div><button onClick={() => runChallenge(selected.id)}>Retry</button></div>
                 )}
 
-                {running && !comparison && <ComparisonSkeleton />}
+                {running && runningId === selected.id && !comparison && <ComparisonSkeleton />}
+                {running && runningId !== selected.id && <div className="measurement-note">The previous challenge is finishing. This challenge has not been benchmarked yet.</div>}
                 {comparison && comparison.challenge.id === selected.id && (
                   <>
                     <div className="comparison-grid">
@@ -229,21 +258,25 @@ function App() {
                     </div>
                     <div className="result-strip">
                       <div className="result-symbol"><Zap size={19} /></div>
-                      <div className="result-copy"><strong>{comparison.interpretation}</strong><span>Median of {comparison.measuredRunsPerPhase} measured runs per phase, after one warm-up run. The index remains in the demo database.</span></div>
+                      <div className="result-copy"><strong>{comparison.interpretation}</strong><span>Median of {comparison.measuredRunsPerPhase} measured runs per phase, after one warm-up run. Index costs are measured separately.</span><small>Speedup: {comparison.speedupRatio.toFixed(2)}× · Time saved: {formatMs(comparison.executionTimeReductionMs)}</small></div>
                       <div className={`result-delta ${comparison.changePercent > 2 ? 'positive' : comparison.changePercent < -2 ? 'negative' : ''}`}>
                         {comparison.changePercent > 2 ? <ArrowDownRight size={17} /> : comparison.changePercent < -2 ? <ArrowUpRight size={17} /> : <Activity size={17} />}
                         <strong>{comparison.changePercent > 0 ? '+' : ''}{comparison.changePercent.toFixed(1)}%</strong>
                         <span>{comparison.changePercent > 2 ? 'FASTER' : comparison.changePercent < -2 ? 'SLOWER' : 'CHANGE'}</span>
                       </div>
                     </div>
+                    <div className="tradeoff-grid"><article><strong>{comparison.indexBuildTimeMs} ms</strong><span>INDEX BUILD TIME</span></article><article><strong>{formatBytes(comparison.indexSizeBytes)}</strong><span>INDEX STORAGE</span></article></div>
                     <div className="measurement-note"><Clock3 size={14} /> Timings are real PostgreSQL measurements, not benchmark constants. Cache state, hardware, PostgreSQL version, and planner choices can change the outcome.</div>
+                    <div className="report-actions"><button onClick={() => exportComparison(comparison, 'json')}>Export JSON</button><button onClick={() => exportComparison(comparison, 'csv')}>Export CSV</button></div>
                   </>
                 )}
 
                 {!running && !comparison && !runError && (
-                  <div className="empty-result"><Gauge size={22} /><div><strong>Ready to inspect the plan?</strong><span>Run the benchmark to see PostgreSQL's measured execution plan before and after the index.</span></div><button onClick={() => runChallenge(selected.id)}>Run comparison <ArrowRight size={15} /></button></div>
+                  <div className="empty-result"><Gauge size={22} /><div><strong>Ready to inspect the plan?</strong><span>Run the benchmark to see PostgreSQL's measured execution plan before and after the index.</span></div><button onClick={() => runChallenge(selected.id)}>Start benchmark <ArrowRight size={15} /></button></div>
                 )}
 
+                {history.length > 0 && <section className="learning-tools"><div className="section-kicker">LOCAL PROGRESS · {new Set(history.map((item) => item.id)).size}/{challenges.length} CHALLENGES EXPLORED · {history.length} RUNS</div><p>Recent measurements saved in this browser only.</p><ul>{history.slice(0,5).map((item,index) => <li key={item.id + item.at + index}>{item.title}: {formatMs(item.before)} → {formatMs(item.after)}</li>)}</ul></section>}
+                <section className="learning-tools"><div className="section-kicker">PREDICTION QUIZ · EDUCATIONAL, NOT MEASURED</div><p>Does adding an index guarantee a faster query?</p><button onClick={() => setQuizRevealed(true)}>No — it depends on selectivity and planner cost</button>{quizRevealed && <p aria-live="polite">Correct. PostgreSQL may prefer a sequential scan for common values. Indexes also consume storage and add write overhead.</p>}</section>
                 <section className="glossary-section">
                   <div className="glossary-heading"><div className="section-kicker">THE QUICK GLOSSARY</div><span>FOUR TERMS TO KNOW</span></div>
                   <div className="glossary-grid">
@@ -280,7 +313,9 @@ function PlanCard({ label, accent, plan }: { label: string; accent: 'before' | '
       <div className="plan-metrics">
         <div><strong>{formatInteger(plan.rowsExamined)}</strong><span>ROWS EXAMINED</span></div>
         <div><strong>{formatInteger(plan.rowsReturned)}</strong><span>ROWS RETURNED</span></div>
-        <div><strong>{formatInteger(plan.sharedHitBlocks + plan.sharedReadBlocks)}</strong><span>BUFFER BLOCKS</span></div>
+        <div><strong>{formatMs(plan.planningTimeMs)}</strong><span>PLANNING TIME</span></div>
+        <div><strong>{formatInteger(plan.sharedHitBlocks)}</strong><span>BUFFER HITS</span></div>
+        <div><strong>{formatInteger(plan.sharedReadBlocks)}</strong><span>BUFFER READS</span></div>
       </div>
       <div className="plan-tree-head"><span>EXECUTION PLAN</span><span>{plan.rootNodeType}</span></div>
       <div className="plan-tree"><PlanBranch node={plan.planTree} depth={0} /></div>
@@ -289,6 +324,7 @@ function PlanCard({ label, accent, plan }: { label: string; accent: 'before' | '
         <span><b>Index</b> {plan.indexNames.length ? plan.indexNames.join(', ') : 'None used'}</span>
       </div>
       <div className="samples-row"><span>RUN SAMPLES</span>{plan.sampleTimesMs.map((time, index) => <code key={index}>{formatMs(time)}</code>)}</div>
+      <div className="sample-chart" role="img" aria-label="Measured execution time samples">{plan.sampleTimesMs.map((time,index) => <div key={index} title={'Sample ' + (index + 1) + ': ' + formatMs(time)} style={{height: Math.max(4, time / Math.max(...plan.sampleTimesMs, 0.001) * 42) + 'px'}} />)}</div>
     </article>
   )
 }
@@ -297,14 +333,15 @@ function PlanBranch({ node, depth }: { node: PlanNode; depth: number }) {
   const isIndex = node.nodeType.includes('Index')
   const isSequential = node.nodeType.includes('Seq Scan')
   return (
-    <div className="plan-branch">
-      <div className={`plan-node ${isIndex ? 'node-index' : isSequential ? 'node-sequential' : ''}`} style={{ marginLeft: depth * 13 }}>
+    <details className="plan-branch" open={depth === 0}>
+      <summary className={`plan-node ${isIndex ? 'node-index' : isSequential ? 'node-sequential' : ''}`} style={{ marginLeft: depth * 13 }}>
         <span className="plan-node-icon">{isIndex ? <GitBranch size={13} /> : isSequential ? <ScanSearch size={13} /> : <Layers3 size={13} />}</span>
         <span className="plan-node-content"><strong>{node.nodeType}</strong><small>{node.indexName ?? node.relationName ?? 'plan operation'}</small></span>
         <span className="plan-node-time">{formatMs(node.actualTotalTimeMs)}</span>
-      </div>
+      </summary>
+      <small className="plan-node-estimate">Estimated rows: {formatInteger(node.estimatedRows)} · Actual rows per loop: {formatInteger(node.actualRows)} · Filtered: {formatInteger(node.rowsRemovedByFilter)}</small>
       {node.children.map((child, index) => <PlanBranch key={`${child.nodeType}-${index}`} node={child} depth={depth + 1} />)}
-    </div>
+    </details>
   )
 }
 
@@ -324,9 +361,29 @@ function DetailSkeleton() {
   return <div className="detail-skeleton"><div className="skeleton skeleton-title" /><div className="skeleton skeleton-copy" /><div className="skeleton skeleton-panel" /></div>
 }
 
+function exportComparison(result: ComparisonResult, format: 'json' | 'csv') {
+  const body = format === 'json' ? JSON.stringify(result, null, 2) : [
+    'challenge,before_ms,after_ms,change_percent,speedup_ratio,index_build_ms,index_size_bytes',
+    [result.challenge.id,result.before.executionTimeMs,result.after.executionTimeMs,result.changePercent,result.speedupRatio,result.indexBuildTimeMs,result.indexSizeBytes].join(','),
+  ].join('\n')
+  const blob = new Blob([body], {type: format === 'json' ? 'application/json' : 'text/csv'})
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = 'queryforge-' + result.challenge.id + '.' + format
+  anchor.click()
+  URL.revokeObjectURL(url)
+}
+
 function formatMs(value: number) {
   if (!Number.isFinite(value)) return '—'
   return `${value < 0.01 ? value.toFixed(3) : value.toFixed(2)} ms`
+}
+
+function formatBytes(value: number) {
+  if (value < 1024) return value + ' B'
+  if (value < 1048576) return (value / 1024).toFixed(1) + ' KB'
+  return (value / 1048576).toFixed(2) + ' MB'
 }
 
 function formatInteger(value: number) {

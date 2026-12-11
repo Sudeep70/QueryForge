@@ -155,7 +155,7 @@ function App() {
             <div className="art-connector connector-b" />
           </div>
           <div className="hero-stats">
-            <div><strong>{readyCount || '06'}</strong><span>CURATED CHALLENGES</span></div>
+            <div><strong>{readyCount || '—'}</strong><span>CURATED CHALLENGES</span></div>
             <div><strong>732K</strong><span>SEEDED ROWS</span></div>
             <div><strong>3×</strong><span>MEDIAN SAMPLES / PHASE</span></div>
             <div><strong>₹0</strong><span>COST TO TRY</span></div>

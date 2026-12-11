@@ -32,6 +32,7 @@ function App() {
   const [comparison, setComparison] = useState<ComparisonResult | null>(null)
   const [loadingChallenges, setLoadingChallenges] = useState(true)
   const [running, setRunning] = useState(false)
+  const [runningId, setRunningId] = useState('')
   const [pageError, setPageError] = useState('')
   const [runError, setRunError] = useState('')
   const [history, setHistory] = useState<Array<{id:string; title:string; before:number; after:number; at:string}>>([])
@@ -45,6 +46,7 @@ function App() {
     requestInFlight.current = true
     const requestId = ++requestSequence.current
     setRunning(true)
+    setRunningId(id)
     setRunError('')
     setComparison(null)
     try {
@@ -60,6 +62,7 @@ function App() {
     } finally {
       requestInFlight.current = false
       setRunning(false)
+      setRunningId('')
     }
   }, [])
 
@@ -235,7 +238,7 @@ function App() {
                   <div><div className="section-kicker">LIVE EXPLAIN ANALYZE <span className="kicker-separator">/</span> POSTGRESQL</div><h3>Before &amp; after</h3></div>
                   <button className="run-button" onClick={() => runChallenge(selected.id)} disabled={running || loadingChallenges}>
                     {running ? <LoaderCircle className="spin" size={16} /> : comparison ? <RefreshCw size={15} /> : <Play size={15} />}
-                    {running ? 'Measuring…' : comparison ? 'Run again' : 'Run comparison'}
+                    {running ? (runningId === selected.id ? 'Measuring…' : 'Finishing previous run…') : comparison ? 'Run again' : 'Run comparison'}
                   </button>
                 </div>
 
@@ -243,7 +246,8 @@ function App() {
                   <div className="run-error"><XCircle size={17} /><div><strong>Benchmark unavailable</strong><p>{runError}</p></div><button onClick={() => runChallenge(selected.id)}>Retry</button></div>
                 )}
 
-                {running && !comparison && <ComparisonSkeleton />}
+                {running && runningId === selected.id && !comparison && <ComparisonSkeleton />}
+                {running && runningId !== selected.id && <div className="measurement-note">The previous challenge is finishing. This challenge has not been benchmarked yet.</div>}
                 {comparison && comparison.challenge.id === selected.id && (
                   <>
                     <div className="comparison-grid">

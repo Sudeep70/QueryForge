@@ -19,6 +19,7 @@ class QueryMeasurementServiceTest {
         QueryChallenge challenge = catalog.getRequired("customer-orders");
         BenchmarkDatabase database = mock(BenchmarkDatabase.class);
         PlanAnalysisService analyzer = mock(PlanAnalysisService.class);
+        when(database.tryAcquireBenchmarkLock()).thenReturn(true);
         when(database.explainAnalyze(eq(challenge.querySql()), eq(challenge.parameters())))
                 .thenReturn("before-warm", "before-10", "before-30", "before-20",
                         "after-warm", "after-2", "after-4", "after-3");
@@ -40,6 +41,8 @@ class QueryMeasurementServiceTest {
         assertEquals("Seq Scan", result.before().planTree().nodeType());
         assertEquals(3, result.measuredRunsPerPhase());
         for (String dropSql : catalog.dropAllIndexSql()) verify(database).dropIndex(dropSql);
+        verify(database).configureBenchmarkTimeouts();
+        verify(database).tryAcquireBenchmarkLock();
         verify(database).createIndex(challenge.createIndexSql());
         verify(database, times(2)).analyze(challenge.tableName());
         verify(database, times(8)).explainAnalyze(challenge.querySql(), challenge.parameters());

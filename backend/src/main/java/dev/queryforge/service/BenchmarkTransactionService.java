@@ -38,7 +38,8 @@ public class BenchmarkTransactionService {
         else if (changePercent < -2) interpretation = String.format(Locale.ROOT, "The indexed run measured %.1f%% slower in this sample.", Math.abs(changePercent));
         else interpretation = "The measured difference was small in this sample; planner and cache state matter.";
         return new ComparisonResult(challenge, before, after, Math.round(changePercent * 10.0) / 10.0,
-                interpretation, MEASURED_RUNS, reduction, speedupRatio, indexBuildTimeMs, indexSizeBytes);
+                interpretation, MEASURED_RUNS, reduction, speedupRatio, indexBuildTimeMs, indexSizeBytes,
+                IndexAdvisor.evaluate(challenge, before, after, indexBuildTimeMs));
     }
 
     private PlanSnapshot measure(QueryChallenge challenge) {

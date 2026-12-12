@@ -71,7 +71,7 @@ The UI is served at `http://localhost:5173`; the API is available at `http://loc
 - Four deterministic synthetic tables (`customers`, `products`, `orders`, `activity_events`) with a combined 732,000 rows.
 - Before/after `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` plans.
 - A server-side allowlist of query text, parameters, table names, and index DDL. The browser submits only a challenge ID.
-- A collapsible plan tree with scan/index node labels, estimated versus actual rows, execution and planning time, approximate rows examined, rows returned, shared buffer blocks, and three measured timing samples.
+- An interactive plan tree with scan/index node labels, estimated versus actual rows, execution and planning time, approximate rows examined, rows returned, shared buffer blocks, and three measured timing samples.
 - Index creation elapsed time and physical storage bytes from PostgreSQL, shown separately from query execution.
 - Absolute execution-time reduction, percentage change, and baseline-to-indexed speedup ratio. An indexed query is not assumed to be faster.
 - A small measured-sample bar chart, browser-local recent run history, prediction quiz, and JSON/CSV comparison exports.
@@ -95,6 +95,14 @@ The UI is served at `http://localhost:5173`; the API is available at `http://loc
 | 9 | Index only payment-review orders | Predicate-specific subset | Partial index with a stable status predicate |
 | 10 | Compare composite key ordering | Equality + time range | Equality-first composite B-tree |
 | 11 | Filter a common order status | Low-selectivity filter | Candidate index that may lose to a sequential scan |
+
+## Explore a plan and evaluate an index
+
+Run **Find one customer's orders**, then select a scan or sort in either tree. Each inspector shows estimated and actual output rows, filtered rows and the loop count. Bars compare average inclusive time per loop with the root of that plan, capped at 100%. A parent includes its children, so adding bars double-counts work. Compare total execution times across panels.
+
+The Java advisor checks the exact catalog index in the median indexed plan. It reports an unused candidate even if a different index appears. For a used candidate, unresolved times, median changes within 2%, insufficient samples or overlapping ranges prompt a retest. Otherwise it flags slower runs or suggests considering the index. These rules are teaching heuristics, not statistical significance tests.
+
+For consistent gains, estimated reads to recover build time equal the build duration divided by median time saved, rounded up. This ignores maintenance and storage costs. If a sort remains after a customer or review-queue lookup, the advisor can display an untested composite key. The server never executes suggested SQL. The JSON export includes the advice and plan loop counts.
 
 ## Architecture
 

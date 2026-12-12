@@ -96,7 +96,7 @@ class QueryMeasurementServiceTest {
     }
 
     private PlanSnapshot snapshot(String type,double ms) {
-        PlanNode node=new PlanNode(type,"orders",null,10,10,ms,0,List.of());
+        PlanNode node=new PlanNode(type,"orders",null,10,10,ms,0,1,List.of());
         return new PlanSnapshot(type,ms,0.1,10,10,1,0,List.of(type),List.of(),List.of(),node);
     }
 }

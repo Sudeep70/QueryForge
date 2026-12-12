@@ -10,5 +10,6 @@ public record ComparisonResult(
         double executionTimeReductionMs,
         double speedupRatio,
         long indexBuildTimeMs,
-        long indexSizeBytes
+        long indexSizeBytes,
+        IndexAdvice advice
 ) { }

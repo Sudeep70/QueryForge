@@ -99,4 +99,32 @@ class BenchmarkPostgresIntegrationTest {
             return null;
         }));
     }
+
+    @Autowired LabService lab;
+    @Autowired ChallengeCatalog catalog;
+
+    @Test
+    void strategyTrialsRestorePriorIndexAndReturnEquivalentRowCounts() {
+        measurementService.compare("customer-orders");
+        for (var challenge : catalog.findAll()) {
+            var rows = lab.strategies(challenge.id());
+            assertEquals(4, rows.size());
+            assertEquals(1, rows.stream().map(s -> s.plan().rowsReturned()).distinct().count());
+            assertTrue(rows.stream().allMatch(s -> s.plan().sampleTimesMs().size() == 3));
+            assertTrue(rows.stream().skip(1).allMatch(s -> s.bytes() > 0));
+        }
+        assertNotNull(jdbc.queryForObject("SELECT to_regclass('idx_orders_customer_id')", String.class));
+        assertNull(jdbc.queryForObject("SELECT to_regclass('qf_trial_idx')", String.class));
+        assertThrows(ChallengeNotFoundException.class, () -> lab.strategies("unknown"));
+    }
+
+    @Test
+    void scalingAndMetadataUseOnlyTheExpectedTables() {
+        var schema = lab.schema();
+        assertEquals(4, schema.size());
+        assertTrue(schema.stream().allMatch(t -> t.columns().stream().anyMatch(LabService.Column::primaryKey)));
+        assertEquals(java.util.List.of(1000, 10000, 50000, 100000),
+                lab.scale().stream().map(LabService.Point::rows).toList());
+        assertNull(jdbc.queryForObject("SELECT to_regclass('qf_scale_orders')", String.class));
+    }
 }

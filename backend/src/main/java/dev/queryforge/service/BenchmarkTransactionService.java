@@ -42,12 +42,16 @@ public class BenchmarkTransactionService {
                 IndexAdvisor.evaluate(challenge, before, after, indexBuildTimeMs));
     }
 
-    private PlanSnapshot measure(QueryChallenge challenge) {
-        database.explainAnalyze(challenge.querySql(), challenge.parameters());
+    PlanSnapshot measure(QueryChallenge challenge) {
+        return measure(challenge.querySql(), challenge.parameters());
+    }
+
+    PlanSnapshot measure(String sql, List<Object> parameters) {
+        database.explainAnalyze(sql, parameters);
         List<Double> times = new ArrayList<>();
         List<PlanSnapshot> snapshots = new ArrayList<>();
         for (int run = 0; run < MEASURED_RUNS; run++) {
-            PlanSnapshot snapshot = planAnalysisService.analyze(database.explainAnalyze(challenge.querySql(), challenge.parameters()));
+            PlanSnapshot snapshot = planAnalysisService.analyze(database.explainAnalyze(sql, parameters));
             snapshots.add(snapshot); times.add(snapshot.executionTimeMs());
         }
         List<PlanSnapshot> sorted = new ArrayList<>(snapshots);

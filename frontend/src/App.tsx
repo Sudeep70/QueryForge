@@ -27,7 +27,12 @@ import { PlanExplorer, IndexAdvice } from './PlanExplorer'
 import { compareChallenge, getChallenges } from './api'
 import type { ComparisonResult, PlanSnapshot, QueryChallenge } from './types'
 
+import { Lab, views, type View } from './Lab'
+import { History, PlanDiff, Trend, readHistory, recordRun } from './History'
+
 function App() {
+  const [view, setView] = useState<View>('Comparison')
+  const [busy, setBusy] = useState(false)
   const [challenges, setChallenges] = useState<QueryChallenge[]>([])
   const [selectedId, setSelectedId] = useState('')
   const [comparison, setComparison] = useState<ComparisonResult | null>(null)
@@ -36,8 +41,7 @@ function App() {
   const [runningId, setRunningId] = useState('')
   const [pageError, setPageError] = useState('')
   const [runError, setRunError] = useState('')
-  const [history, setHistory] = useState<Array<{id:string; title:string; before:number; after:number; at:string}>>([])
-  const [historyReady, setHistoryReady] = useState(false)
+  const [history, setHistory] = useState(readHistory)
   const sampleMax = comparison ? Math.max(0.001, ...comparison.before.sampleTimesMs, ...comparison.after.sampleTimesMs) : 1
   const [quizRevealed, setQuizRevealed] = useState(false)
   const requestSequence = useRef(0)
@@ -55,7 +59,8 @@ function App() {
       const result = await compareChallenge(id)
       if (requestId === requestSequence.current) {
         setComparison(result)
-        setHistory((items) => [{ id: result.challenge.id, title: result.challenge.title, before: result.before.executionTimeMs, after: result.after.executionTimeMs, at: new Date().toISOString() }, ...items].slice(0, 20))
+        const run = recordRun(result)
+        setHistory(items => [run, ...items].slice(0, 100))
       }
     } catch (error) {
       if (requestId === requestSequence.current) {
@@ -69,18 +74,8 @@ function App() {
   }, [])
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem('queryforge-history')
-      if (saved) setHistory(JSON.parse(saved) as typeof history)
-    } catch { /* Ignore malformed browser history. */ }
-    setHistoryReady(true)
-  }, [])
-
-  useEffect(() => {
-    if (historyReady) {
-      try { localStorage.setItem('queryforge-history', JSON.stringify(history)) } catch { /* Local history is optional when storage is unavailable. */ }
-    }
-  }, [history, historyReady])
+    try { localStorage.setItem('queryforge-history', JSON.stringify(history)) } catch { /* Storage is optional. */ }
+  }, [history])
 
   useEffect(() => {
     let active = true
@@ -112,6 +107,8 @@ function App() {
   const selectChallenge = (challenge: QueryChallenge) => {
     requestSequence.current += 1
     setSelectedId(challenge.id)
+    setQuizRevealed(false)
+    setView('Comparison')
     setComparison(null)
     setRunError('')
   }
@@ -124,7 +121,7 @@ function App() {
         <a className="brand" href="#top" aria-label="QueryForge home">
           <span className="brand-mark"><Database size={19} strokeWidth={2.3} /></span>
           <span>query<span className="brand-accent">forge</span></span>
-          <span className="brand-version">LAB / 01</span>
+          <span className="brand-version">LAB / 05</span>
         </a>
         <div className="topbar-right">
           <span className="local-pill"><span className="status-dot" /> LIVE POSTGRESQL DEMO</span>
@@ -139,7 +136,7 @@ function App() {
           <div className="hero-copy">
             <div className="eyebrow"><Sparkles size={13} /> POSTGRESQL PERFORMANCE PLAYGROUND</div>
             <h1>Make slow SQL<br /><span>make sense.</span></h1>
-            <p className="hero-lede">See what PostgreSQL is really doing, add the right index, then compare the measured result. No guesswork. No magic speedup promises.</p>
+            <p className="hero-lede">Trace a PostgreSQL query, compare four index strategies and see how lookup times change as the table grows.</p>
             <div className="hero-actions">
               <a href="#challenges" className="primary-link">Explore challenges <ArrowRight size={16} /></a>
               <span className="hero-note"><ShieldCheck size={14} /> Curated, read-only demo queries</span>
@@ -149,10 +146,10 @@ function App() {
             <div className="art-orbit orbit-one" />
             <div className="art-orbit orbit-two" />
             <div className="art-core"><Database size={39} /></div>
-            <div className="art-node node-top"><span className="node-dot lime" /> Seq Scan</div>
+            <div className="art-node node-top"><span className="node-dot accent" /> Seq Scan</div>
             <div className="art-node node-left"><span className="node-dot orange" /> 300K rows</div>
             <div className="art-node node-right"><span className="node-dot blue" /> B-tree index</div>
-            <div className="art-node node-bottom"><span className="node-dot lime" /> Index Scan</div>
+            <div className="art-node node-bottom"><span className="node-dot accent" /> Index Scan</div>
             <div className="art-connector connector-a" />
             <div className="art-connector connector-b" />
           </div>
@@ -179,7 +176,7 @@ function App() {
                   <button
                     className={`challenge-item ${selectedId === challenge.id ? 'active' : ''}`}
                     key={challenge.id}
-                    onClick={() => selectChallenge(challenge)}
+                    disabled={busy} onClick={() => selectChallenge(challenge)}
                     aria-current={selectedId === challenge.id ? 'step' : undefined}
                   >
                     <span className="challenge-number">{String(challenge.order).padStart(2, '0')}</span>
@@ -207,6 +204,12 @@ function App() {
                   <span className={`difficulty difficulty-${selected.difficulty.toLowerCase()}`}>{selected.difficulty}</span>
                 </div>
 
+                <div className="view-switch" role="group" aria-label="Lab views">
+                  {views.map(item => <button key={item} disabled={busy} aria-pressed={view === item} onClick={() => setView(item)}>{item}</button>)}
+                </div>
+                {view === 'History' ? <History runs={history} id={selected.id} clear={() => setHistory([])} /> :
+                 view !== 'Comparison' ? <Lab key={selected.id} view={view} challenge={selected} busy={busy || running} setBusy={setBusy} /> :
+                 <>
                 <div className="learning-callout">
                   <span className="callout-icon"><BookOpen size={17} /></span>
                   <div><strong>What you'll learn</strong><p>{selected.learningObjective}</p></div>
@@ -255,6 +258,8 @@ function App() {
                 {comparison && comparison.challenge.id === selected.id && (
                   <>
                     <IndexAdvice result={comparison} />
+                    <Trend runs={history} id={selected.id} />
+                    <PlanDiff before={comparison.before} after={comparison.after} />
                     <div className="comparison-grid">
                       <PlanCard sampleMax={sampleMax} label="BASELINE" accent="before" plan={comparison.before} />
                       <PlanCard sampleMax={sampleMax} label="INDEX ADDED" accent="after" plan={comparison.after} />
@@ -278,7 +283,6 @@ function App() {
                   <div className="empty-result"><Gauge size={22} /><div><strong>Ready to inspect the plan?</strong><span>Run the benchmark to see PostgreSQL's measured execution plan before and after the index.</span></div><button onClick={() => runChallenge(selected.id)}>Start benchmark <ArrowRight size={15} /></button></div>
                 )}
 
-                {history.length > 0 && <section className="learning-tools"><div className="section-kicker">LOCAL PROGRESS · {new Set(history.map((item) => item.id)).size}/{challenges.length} CHALLENGES EXPLORED · {history.length} RUNS</div><p>Recent measurements saved in this browser only.</p><ul>{history.slice(0,5).map((item,index) => <li key={item.id + item.at + index}>{item.title}: {formatMs(item.before)} → {formatMs(item.after)}</li>)}</ul></section>}
                 <section className="learning-tools"><div className="section-kicker">PREDICTION QUIZ · EDUCATIONAL, NOT MEASURED</div><p>Does adding an index guarantee a faster query?</p><button onClick={() => setQuizRevealed(true)}>No — it depends on selectivity and planner cost</button>{quizRevealed && <p aria-live="polite">Correct. PostgreSQL may prefer a sequential scan for common values. Indexes also consume storage and add write overhead.</p>}</section>
                 <section className="glossary-section">
                   <div className="glossary-heading"><div className="section-kicker">THE QUICK GLOSSARY</div><span>FOUR TERMS TO KNOW</span></div>
@@ -289,6 +293,7 @@ function App() {
                     <GlossaryTerm icon={<ScanSearch size={16} />} title="Rows examined" description="An estimate from scan-node output plus rows filtered out. It helps explain work done, but is not a count of every internal page operation." />
                   </div>
                 </section>
+                </>}
               </>
             ) : !loadingChallenges && !pageError ? (
               <div className="empty-state">No challenges are available yet.</div>

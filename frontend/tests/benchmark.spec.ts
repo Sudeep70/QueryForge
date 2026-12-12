@@ -51,3 +51,54 @@ test('ignores a stale busy response after the visitor switches challenges', asyn
   await expect(page.getByText('Benchmark unavailable')).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Find orders needing review' })).toBeVisible()
 })
+
+test('compare alternative indexes, follow schema links and inspect scaling', async ({ page }) => {
+  test.setTimeout(120000)
+  await page.goto('/')
+  const click = async (name: string) => page.getByRole('button', { name, exact: true }).click()
+  await click('Index strategies')
+  await click('Compare strategies')
+  await expect(page.getByText('Fastest median').first()).toBeVisible({ timeout: 50000 })
+  await click('Covering')
+  await expect(page.getByRole('region', { name: 'Covering plan' })).toBeVisible()
+  await expect(page.getByText('Plan changes')).toBeVisible()
+  await click('Schema')
+  await click('Load schema')
+  await page.getByRole('button', { name: /→ customers.id/ }).first().click()
+  await expect(page.getByRole('heading', { name: 'customers', exact: true })).toBeVisible()
+  await click('Scaling')
+  await click('Run scaling test')
+  await expect(page.getByRole('img', {name: /execution times by row count/})).toBeVisible({ timeout: 50000 })
+  await click('1,000 rows')
+  await expect(page.getByRole('button', {name: '1,000 rows', exact: true})).toHaveAttribute('aria-pressed','true')
+})
+
+test('history detects a slowdown only after comparable runs and clears on confirmation', async ({page}) => {
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: 'Run comparison' })).toBeVisible()
+  const challenge = await page.request.get('/api/challenges/customer-orders').then(r => r.json())
+  let runs = 0
+  await page.route('**/api/challenges/*/compare', async route => {
+    const time = ++runs === 4 ? 2 : 1
+    const plan = {
+      executionTimeMs: time, planningTimeMs: 0, scanTypes: ['Seq Scan'], indexNames: [],
+      sampleTimesMs: [time,time,time], rowsReturned: 10, rowsExamined: 100, sharedReadBlocks: 0,
+      sharedHitBlocks: 1, rootNodeType: 'Seq Scan',
+      planTree: { nodeType: 'Seq Scan', actualRows: 10, estimatedRows: 11, actualTotalTimeMs: time,
+        rowsRemovedByFilter: 90, actualLoops: 1, children: [] },
+    }
+    await route.fulfill({json: {challenge, before:plan, after:plan, changePercent:0, speedupRatio:1,
+      measuredRunsPerPhase:3, executionTimeReductionMs:0, indexSizeBytes:1024, indexBuildTimeMs:5 }})
+  })
+  for (let i = 0; i < 4; i++) {
+    await page.getByRole('button', { name: i ? 'Run again' : 'Run comparison' }).click()
+    if (i < 3) await expect(page.getByText(new RegExp((i + 1) + '/4 comparable'))).toBeVisible()
+  }
+  await expect(page.getByText(/Possible regression/)).toBeVisible()
+  await page.reload()
+  await page.getByRole('button', {name: 'History', exact:true}).click()
+  await expect(page.getByText(/Possible regression/)).toBeVisible()
+  await page.getByRole('button', {name: 'Clear all history'}).click()
+  await page.getByRole('button', {name: 'Confirm clear all'}).click()
+  await expect(page.getByText('Run a comparison to save a result here.')).toBeVisible()
+})

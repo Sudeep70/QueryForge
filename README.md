@@ -14,9 +14,9 @@ Pick a curated challenge and compare the same parameterized query before and aft
 
 The hosted demo runs on Render and Neon free plans. Render may take about a minute to wake after inactivity. The repository contains the Java 21 / Spring Boot API, React / TypeScript UI, PostgreSQL seed data, Docker Compose setup, and deployment configuration.
 
-![Live QueryForge comparison showing a sequential scan and an index-assisted plan](docs/queryforge-demo.png)
+![QueryForge scaling experiment comparing indexed and baseline lookups](docs/queryforge-scaling.webp)
 
-*Live PostgreSQL measurement for the customer orders challenge. Your timings may differ.*
+*Scaling results from a local PostgreSQL 17 run. Your timings may differ.*
 
 > QueryForge is a teaching tool, not a benchmark suite. An index is an option for the planner, not a promise of a speedup. Real measurements vary with data, cache state, hardware, PostgreSQL version, and planner decisions.
 

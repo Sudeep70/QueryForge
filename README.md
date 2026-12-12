@@ -14,9 +14,9 @@ Pick a curated challenge and compare the same parameterized query before and aft
 
 The hosted demo runs on Render and Neon free plans. Render may take about a minute to wake after inactivity. The repository contains the Java 21 / Spring Boot API, React / TypeScript UI, PostgreSQL seed data, Docker Compose setup, and deployment configuration.
 
-![Live QueryForge comparison showing a sequential scan and an index-assisted plan](docs/queryforge-demo.png)
+![QueryForge scaling experiment comparing indexed and baseline lookups](docs/queryforge-scaling.webp)
 
-*Live PostgreSQL measurement for the customer orders challenge. Your timings may differ.*
+*Scaling results from a local PostgreSQL 17 run. Your timings may differ.*
 
 > QueryForge is a teaching tool, not a benchmark suite. An index is an option for the planner, not a promise of a speedup. Real measurements vary with data, cache state, hardware, PostgreSQL version, and planner decisions.
 
@@ -95,6 +95,24 @@ The UI is served at `http://localhost:5173`; the API is available at `http://loc
 | 9 | Index only payment-review orders | Predicate-specific subset | Partial index with a stable status predicate |
 | 10 | Compare composite key ordering | Equality + time range | Equality-first composite B-tree |
 | 11 | Filter a common order status | Low-selectivity filter | Candidate index that may lose to a sequential scan |
+
+## Experiments and history
+
+Choose a challenge, then open a view. Database work starts when you press the action button.
+
+| View | What to try | Data source |
+| --- | --- | --- |
+| Comparison | Inspect added and removed operations, estimated rows examined and shared reads. The difference counts nodes by type, table and index, including repeated nodes. | Standard comparison |
+| Index strategies | Compare baseline, catalog and two challenge-specific alternatives. Select any row for SQL, planner usage, physical size, build time and plan details. | `POST /api/lab/strategies/{id}` |
+| Schema | Inspect the four demo tables, keys, column types, row estimates and current index names. Follow a customer link to its target. Logical joins are labelled separately from declared foreign keys. | `GET /api/lab/schema` |
+| Scaling | Run a single fixed customer lookup on 1K, 10K, 50K and 100K generated rows. Select a point to read both medians. | `POST /api/lab/scale` |
+| History | Filter by challenge, export JSON, or clear the last 100 standard comparisons with confirmation. | Browser local storage |
+
+Strategy trials run the same bound query in a fixed order, removing each candidate before testing the next. They share the existing admission gate, advisory lock and transaction timeout. The transaction rolls back even after success to restore prior indexes. The fastest median describes one run and can reflect cache effects. Each phase uses one warm-up and three measured samples.
+
+Scaling uses temporary tables and ten matching rows at every size. The chart spaces the four sizes equally. PostgreSQL local buffers, the synthetic distribution and warm caches can produce different timings from the normal challenges. The database role needs temporary-table privileges. No new paid service or persistent experiment table is required.
+
+Regression checks compare the latest indexed median with the median of three previous runs matching challenge ID, SQL, bound parameters, index definition, sample count and output count. A possible regression requires a slowdown of at least 25% and 0.1 ms. Older history without these fields remains visible but is excluded. Server load, database versions and changing data can influence timings, so repeat the experiment before drawing conclusions.
 
 ## Explore a plan and evaluate an index
 

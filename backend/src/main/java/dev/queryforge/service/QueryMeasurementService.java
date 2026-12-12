@@ -16,8 +16,12 @@ public class QueryMeasurementService {
     /** Admission is acquired before calling the transactional bean, so rejected requests do not borrow a JDBC connection. */
     public ComparisonResult compare(String challengeId) {
         var challenge = catalog.getRequired(challengeId);
+        return admitted(() -> transactionService.compareInTransaction(challenge));
+    }
+
+    <T> T admitted(java.util.function.Supplier<T> work) {
         if (!admission.tryAcquire()) throw new BenchmarkBusyException();
-        try { return transactionService.compareInTransaction(challenge); }
+        try { return work.get(); }
         finally { admission.release(); }
     }
 }

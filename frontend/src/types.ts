@@ -11,6 +11,7 @@ export type QueryChallenge = {
   querySql: string
   parameters: unknown[]
   tableName: string
+  tableNames?: string[]
   indexName: string
   createIndexSql: string
   dropIndexSql: string

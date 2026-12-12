@@ -96,6 +96,28 @@ The UI is served at `http://localhost:5173`; the API is available at `http://loc
 | 10 | Compare composite key ordering | Equality + time range | Equality-first composite B-tree |
 | 11 | Filter a common order status | Low-selectivity filter | Candidate index that may lose to a sequential scan |
 
+## Optimization Arena
+
+Pick a strategy before seeing the execution results. The Arena draws all 11 rounds from the server catalog. Complete two beginner rounds to unlock intermediate and two intermediate rounds to unlock advanced. All rounds remain available in the Performance lab. Best scores and achievements are local to the browser profile.
+
+- `GET /api/lab/arena/{id}` lists the four choices without running a benchmark.
+- `POST /api/lab/arena/{id}/{choice}` accepts a catalog ID and a choice from 0 through 3. The same rollback-only PostgreSQL experiment measures all four strategies. The Java API returns scores and raw measurements.
+- Speed contributes 50 points, storage 25 and build time 25. Each category scales the maximum by the ratio of the best measurement to the candidate's measurement, capped at full points and rounded. Cost references use the cheapest added indexes. A baseline with zero added cost earns both cost bonuses. Resolution floors are 0.001 ms for execution, 1 ms for build time and 1 byte for storage.
+- Scores are learning aids. Repeated runs can differ with cache state, hardware and database load.
+
+## SQL Playground
+
+Open **SQL playground** to load CodeMirror and an in-memory PGlite PostgreSQL instance in a dedicated browser worker. The editor and database assets are lazy-loaded. The initial download includes around 16 MB of uncompressed WebAssembly and database assets. No account, database credential or external compute service is required.
+
+1. Choose **Customer orders** and **Analyze plan**. Inspect the scan node.
+2. Choose **Create index**, then **Run SQL**.
+3. Load **Customer orders** again, analyze it and compare the scan. Use **Ctrl + Space** for SQL and schema completions.
+4. Use **Drop index** or **Reset database** to start over. Reset restores the original 1,000 customers and 20,000 orders. Refresh clears the database and the last 20 successful statements.
+
+The editor supports single SELECT statements and named CREATE INDEX or DROP INDEX statements on the local demo. It rejects embedded semicolons and input over 8,000 characters. SELECT runs in a read-only transaction. Preview returns up to 50 rows with cells shortened to 500 characters. Analyze executes the full SELECT. A five-second database timeout and an eight-second worker watchdog limit long runs. Stopping a worker discards its in-memory database. Large expressions can still consume browser resources.
+
+Custom SQL stays in this tab. Browser timings include different execution conditions from the hosted Java benchmarks and do not count toward server scores, scaling or regression history.
+
 ## Experiments and history
 
 Choose a challenge, then open a view. Database work starts when you press the action button.

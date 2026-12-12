@@ -35,6 +35,7 @@ class PlanAnalysisServiceTest {
         assertEquals(4.27, result.executionTimeMs(), 0.001);
         assertEquals(0.18, result.planningTimeMs(), 0.001);
         assertEquals(200, result.rowsExamined());
+        assertEquals(2, result.planTree().actualLoops());
         assertEquals(10, result.rowsReturned());
         assertEquals(17, result.sharedHitBlocks());
         assertEquals(3, result.sharedReadBlocks());

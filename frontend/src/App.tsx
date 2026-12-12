@@ -23,8 +23,9 @@ import {
   XCircle,
   Zap,
 } from 'lucide-react'
+import { PlanExplorer, IndexAdvice } from './PlanExplorer'
 import { compareChallenge, getChallenges } from './api'
-import type { ComparisonResult, PlanNode, PlanSnapshot, QueryChallenge } from './types'
+import type { ComparisonResult, PlanSnapshot, QueryChallenge } from './types'
 
 function App() {
   const [challenges, setChallenges] = useState<QueryChallenge[]>([])
@@ -37,6 +38,7 @@ function App() {
   const [runError, setRunError] = useState('')
   const [history, setHistory] = useState<Array<{id:string; title:string; before:number; after:number; at:string}>>([])
   const [historyReady, setHistoryReady] = useState(false)
+  const sampleMax = comparison ? Math.max(0.001, ...comparison.before.sampleTimesMs, ...comparison.after.sampleTimesMs) : 1
   const [quizRevealed, setQuizRevealed] = useState(false)
   const requestSequence = useRef(0)
   const requestInFlight = useRef(false)
@@ -252,9 +254,10 @@ function App() {
                 {running && runningId !== selected.id && <div className="measurement-note">The previous challenge is finishing. This challenge has not been benchmarked yet.</div>}
                 {comparison && comparison.challenge.id === selected.id && (
                   <>
+                    <IndexAdvice result={comparison} />
                     <div className="comparison-grid">
-                      <PlanCard label="WITHOUT INDEX" accent="before" plan={comparison.before} />
-                      <PlanCard label="WITH INDEX" accent="after" plan={comparison.after} />
+                      <PlanCard sampleMax={sampleMax} label="BASELINE" accent="before" plan={comparison.before} />
+                      <PlanCard sampleMax={sampleMax} label="INDEX ADDED" accent="after" plan={comparison.after} />
                     </div>
                     <div className="result-strip">
                       <div className="result-symbol"><Zap size={19} /></div>
@@ -304,7 +307,7 @@ function App() {
   )
 }
 
-function PlanCard({ label, accent, plan }: { label: string; accent: 'before' | 'after'; plan: PlanSnapshot }) {
+function PlanCard({ label, accent, plan, sampleMax }: { sampleMax: number; label: string; accent: 'before' | 'after'; plan: PlanSnapshot }) {
   const usesIndex = plan.indexNames.length > 0 || plan.scanTypes.some((type) => type.includes('Index'))
   return (
     <article className={`plan-card plan-${accent}`}>
@@ -318,30 +321,14 @@ function PlanCard({ label, accent, plan }: { label: string; accent: 'before' | '
         <div><strong>{formatInteger(plan.sharedReadBlocks)}</strong><span>BUFFER READS</span></div>
       </div>
       <div className="plan-tree-head"><span>EXECUTION PLAN</span><span>{plan.rootNodeType}</span></div>
-      <div className="plan-tree"><PlanBranch node={plan.planTree} depth={0} /></div>
+      <PlanExplorer root={plan.planTree} label={label} />
       <div className="plan-meta">
         <span><b>Scan nodes</b> {plan.scanTypes.length ? plan.scanTypes.join(', ') : 'No scan node reported'}</span>
         <span><b>Index</b> {plan.indexNames.length ? plan.indexNames.join(', ') : 'None used'}</span>
       </div>
       <div className="samples-row"><span>RUN SAMPLES</span>{plan.sampleTimesMs.map((time, index) => <code key={index}>{formatMs(time)}</code>)}</div>
-      <div className="sample-chart" role="img" aria-label="Measured execution time samples">{plan.sampleTimesMs.map((time,index) => <div key={index} title={'Sample ' + (index + 1) + ': ' + formatMs(time)} style={{height: Math.max(4, time / Math.max(...plan.sampleTimesMs, 0.001) * 42) + 'px'}} />)}</div>
+      <div className="sample-chart" role="img" aria-label="Measured execution time samples on a shared scale">{plan.sampleTimesMs.map((time,index) => <div key={index} title={'Sample ' + (index + 1) + ': ' + formatMs(time)} style={{height: Math.max(1, time / sampleMax * 42) + 'px'}} />)}</div>
     </article>
-  )
-}
-
-function PlanBranch({ node, depth }: { node: PlanNode; depth: number }) {
-  const isIndex = node.nodeType.includes('Index')
-  const isSequential = node.nodeType.includes('Seq Scan')
-  return (
-    <details className="plan-branch" open={depth === 0}>
-      <summary className={`plan-node ${isIndex ? 'node-index' : isSequential ? 'node-sequential' : ''}`} style={{ marginLeft: depth * 13 }}>
-        <span className="plan-node-icon">{isIndex ? <GitBranch size={13} /> : isSequential ? <ScanSearch size={13} /> : <Layers3 size={13} />}</span>
-        <span className="plan-node-content"><strong>{node.nodeType}</strong><small>{node.indexName ?? node.relationName ?? 'plan operation'}</small></span>
-        <span className="plan-node-time">{formatMs(node.actualTotalTimeMs)}</span>
-      </summary>
-      <small className="plan-node-estimate">Estimated rows: {formatInteger(node.estimatedRows)} · Actual rows per loop: {formatInteger(node.actualRows)} · Filtered: {formatInteger(node.rowsRemovedByFilter)}</small>
-      {node.children.map((child, index) => <PlanBranch key={`${child.nodeType}-${index}`} node={child} depth={depth + 1} />)}
-    </details>
   )
 }
 

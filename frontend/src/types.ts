@@ -22,6 +22,7 @@ export type PlanNode = {
   relationName: string | null
   indexName: string | null
   actualRows: number
+  actualLoops: number
   estimatedRows: number
   actualTotalTimeMs: number
   rowsRemovedByFilter: number
@@ -53,6 +54,13 @@ export type ComparisonResult = {
   speedupRatio: number
   indexBuildTimeMs: number
   indexSizeBytes: number
+  advice?: {
+    verdict: "CONSIDER" | "SLOWER" | "UNUSED" | "RETEST"
+    candidateUsed: boolean
+    reason: string
+    readsToOffsetBuild: number | null
+    alternativeSql: string | null
+  }
 }
 
 export type ApiError = {

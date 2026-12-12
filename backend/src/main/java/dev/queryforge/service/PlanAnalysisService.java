@@ -103,6 +103,7 @@ public class PlanAnalysisService {
                 node.path("Plan Rows").asDouble(0),
                 node.path("Actual Total Time").asDouble(0),
                 node.path("Rows Removed by Filter").asDouble(0),
+                node.path("Actual Loops").asLong(1),
                 children
         );
     }

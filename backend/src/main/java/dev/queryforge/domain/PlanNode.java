@@ -10,6 +10,7 @@ public record PlanNode(
         double estimatedRows,
         double actualTotalTimeMs,
         double rowsRemovedByFilter,
+        long actualLoops,
         List<PlanNode> children
 ) {
     public PlanNode {

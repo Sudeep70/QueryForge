@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   Activity,
@@ -30,7 +30,14 @@ import type { ComparisonResult, PlanSnapshot, QueryChallenge } from './types'
 import { Lab, views, type View } from './Lab'
 import { History, PlanDiff, Trend, readHistory, recordRun } from './History'
 
+import Arena from './Arena'
+
+const Playground = lazy(() => import('./Playground'))
+const modes = ['Performance lab', 'Optimization arena', 'SQL playground'] as const
+
 function App() {
+  const [mode, setMode] = useState<typeof modes[number]>('Performance lab')
+  const [opened, open] = useState(false)
   const [view, setView] = useState<View>('Comparison')
   const [busy, setBusy] = useState(false)
   const [challenges, setChallenges] = useState<QueryChallenge[]>([])
@@ -121,7 +128,7 @@ function App() {
         <a className="brand" href="#top" aria-label="QueryForge home">
           <span className="brand-mark"><Database size={19} strokeWidth={2.3} /></span>
           <span>query<span className="brand-accent">forge</span></span>
-          <span className="brand-version">LAB / 05</span>
+          <span className="brand-version">LAB / 07</span>
         </a>
         <div className="topbar-right">
           <span className="local-pill"><span className="status-dot" /> LIVE POSTGRESQL DEMO</span>
@@ -136,9 +143,9 @@ function App() {
           <div className="hero-copy">
             <div className="eyebrow"><Sparkles size={13} /> POSTGRESQL PERFORMANCE PLAYGROUND</div>
             <h1>Make slow SQL<br /><span>make sense.</span></h1>
-            <p className="hero-lede">Trace a PostgreSQL query, compare four index strategies and see how lookup times change as the table grows.</p>
+            <p className="hero-lede">Explore query plans, compete on index choices or run your own SQL in a private browser database.</p>
             <div className="hero-actions">
-              <a href="#challenges" className="primary-link">Explore challenges <ArrowRight size={16} /></a>
+              <a href="#challenges" className="primary-link">Explore QueryForge <ArrowRight size={16} /></a>
               <span className="hero-note"><ShieldCheck size={14} /> Curated, read-only demo queries</span>
             </div>
           </div>
@@ -161,7 +168,19 @@ function App() {
           </div>
         </section>
 
-        <section className="workspace" id="challenges">
+        <nav id="challenges" className="mode-switch" aria-label="QueryForge modes">
+          {modes.map((name,i) => <button key={name} disabled={busy || running} aria-pressed={mode === name}
+            onClick={() => {setMode(name); if (i === 2) open(true)}}>
+            <span>0{i+1}</span>{name}
+          </button>)}
+        </nav>
+        {opened && <div hidden={mode !== 'SQL playground'}>
+          <Suspense fallback={<p>Loading SQL editor…</p>}><Playground /></Suspense>
+        </div>}
+        {mode === 'Optimization arena' && (challenges.length ?
+          <Arena challenges={challenges} busy={busy} setBusy={setBusy} /> :
+          <p>{pageError || 'Loading challenges…'}</p>)}
+        <section className="workspace" hidden={mode !== 'Performance lab'}>
           <aside className="challenge-rail">
             <div className="section-kicker">THE LAB <span>{readyCount ? `${readyCount} MODULES` : 'LOADING'}</span></div>
             <h2>Choose a challenge</h2>
@@ -189,7 +208,7 @@ function App() {
                 ))}
               </nav>
             )}
-            <div className="rail-footnote"><ShieldCheck size={15} /> Every query is fixed in the server-side catalog. Arbitrary SQL is disabled.</div>
+            <div className="rail-footnote"><ShieldCheck size={15} /> Server benchmarks use fixed queries. Open SQL playground to write your own locally.</div>
           </aside>
 
           <div className="challenge-detail">

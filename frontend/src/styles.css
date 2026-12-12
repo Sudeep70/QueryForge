@@ -369,3 +369,67 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
   .strategies td:first-child { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; }
   .strategies td[data-label]::before { content: attr(data-label); display: block; color: var(--muted); margin-bottom: 3px; font-size: 12px; }
 }
+
+.workspace[hidden] { display: none; }
+.workspace { padding-top: 24px; }
+.mode-switch {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+  padding: 7px; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 14px; margin-top: 14px; scroll-margin-top: 86px;
+}
+.mode-switch button {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  border: 1px solid transparent; border-radius: 9px; padding: 14px 6px;
+  color: var(--muted); font-size: 15px; font-weight: 600; cursor: pointer; background: transparent;
+}
+.mode-switch span { font: 11px var(--mono); color: var(--blue); }
+.mode-switch button:hover { background: var(--panel-raised); }
+.mode-switch button[aria-pressed=true] { background: #133451; color: var(--text); border-color: #306899; }
+.mode-switch button[aria-pressed=true] span { color: var(--accent); }
+.mode-switch button:disabled { cursor: wait; }
+.playground, .arena { padding: 34px 0 64px; }
+.arena h2, .playground h2 { font-size: clamp(24px,3vw,36px); letter-spacing: -.04em; margin: 9px 0; }
+.arena-head { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.arena-head p, .playground > p { line-height: 1.6; color: var(--muted); max-width: 72ch; margin: 10px 0; }
+.arena h3 { margin-top: 8px; }
+.progress-block { display: grid; grid-template-columns: auto 1fr; gap: 8px; min-width: 225px; align-items: center; }
+.progress-block svg, .round-result > strong, .schema-list strong { color: var(--accent); }
+.progress-block progress, .progress-block small { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); color: var(--muted); }
+.medals { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+.medals span { display: flex; align-items: center; gap: 6px; padding: 7px 10px; border: 1px solid var(--line); color: var(--muted); border-radius: 18px; font-size: 12px; }
+.medals .earned { color: var(--accent); background: #113145; border-color: #255069; }
+.studio-grid { display: grid; grid-template-columns: minmax(230px, 26%) minmax(0,1fr); gap: 18px; align-items: start; }
+.studio-grid .lab { min-width: 0; }
+.studio-grid summary { color: var(--blue); cursor: pointer; padding-block: 10px; font-size: 14px; }
+.rounds button, .sql-history button { display: block; width: 100%; text-align: left; margin: 6px 0; line-height: 1.45; }
+.rounds small:empty { display: none; }
+.choices { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+.choices button { text-align: left; padding: 15px; }
+.choices code, .schema-list code, .local-index { display: block; margin-top: 10px; color: #b7cde2; font: 12px/1.6 var(--mono); }
+.lab button.action { background: var(--accent); color: var(--bg); padding-inline: 18px; }
+.round-result { padding: 16px; background: var(--bg); border-radius: 10px; }
+.round-result > strong { font-size: 30px; }
+.schema-list { margin-bottom: 18px; padding-bottom: 15px; border-bottom: 1px solid var(--line); }
+.sql-history { margin-top: 18px; }
+.editor-panel > .lab-actions:first-child { margin-top: 0; }
+.sql-editor { border: 1px solid #284465; border-radius: 9px; overflow: hidden; margin: 12px 0; }
+.sql-editor .cm-editor, .sql-editor .cm-gutters { background: #080f1a; }
+.sql-editor .cm-content { min-height: 180px; padding-block: 14px; }
+.sql-editor .cm-scroller { font: 14px/1.65 var(--mono); max-height: 400px; }
+.sql-editor .cm-line { padding-inline: 12px; }
+.sql-editor:focus-within { border-color: var(--accent); }
+.editor-panel [role=status] { color: var(--accent); font-size: 13px; }
+.local-result { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.local-result .lab-scroll { max-height: 390px; }
+@media(max-width: 800px) {
+  .studio-grid { grid-template-columns: minmax(0,1fr); gap: 0; }
+  .arena-head { display: block; }
+  .progress-block { margin-top: 18px; }
+  .rounds { max-height: 290px; overflow-y: auto; }
+  .round-result { padding: 10px; }
+  .arena-scores td:first-child { font-weight: bold; color: var(--accent); }
+  .playground .editor-panel { grid-row: 1; }
+  .mode-switch { gap: 3px; padding: 4px; }
+  .mode-switch button { flex-direction: column; gap: 5px; padding: 9px 3px; font-size: 12px; }
+  .choices { grid-template-columns: 1fr; }
+}

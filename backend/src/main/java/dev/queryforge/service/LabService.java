@@ -47,18 +47,30 @@ public class LabService {
         }));
     }
 
+    public record Option(String label, String index, String sql) {}
+
+    public List<Option> options(String id) {
+        var challenge = catalog.getRequired(id);
+        var choices = new ArrayList<Option>();
+        choices.add(new Option("No additional index", "", ""));
+        choices.add(new Option("Catalog", challenge.indexName(), challenge.createIndexSql()));
+        for (var variant : alternatives(challenge.id())) {
+            String sql = "CREATE INDEX qf_trial_idx ON " + challenge.tableName() + " " + variant.keys();
+            choices.add(new Option(variant.label(), "qf_trial_idx", sql));
+        }
+        return List.copyOf(choices);
+    }
+
     public List<Strategy> strategies(String id) {
         var challenge = catalog.getRequired(id);
-        var variants = alternatives(challenge.id());
+        var choices = options(id);
         return experiment(() -> {
             catalog.dropAllIndexSql().forEach(database::dropIndex);
             challenge.tableNames().forEach(database::analyze);
             var results = new ArrayList<Strategy>();
             results.add(new Strategy("Baseline", "", false, 0, 0, measurements.measure(challenge)));
-            results.add(test(challenge, "Catalog", challenge.indexName(), challenge.createIndexSql()));
-            for (var variant : variants) {
-                String sql = "CREATE INDEX qf_trial_idx ON " + challenge.tableName() + " " + variant.keys();
-                results.add(test(challenge, variant.label(), "qf_trial_idx", sql));
+            for (var option : choices.subList(1, choices.size())) {
+                results.add(test(challenge, option.label(), option.index(), option.sql()));
             }
             return results;
         });
